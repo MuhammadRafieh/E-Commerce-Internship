@@ -75,5 +75,8 @@ const productSchema = new mongoose.Schema(
 productSchema.index({ name: 'text', category: 'text' })
 productSchema.index({ price: 1 })
 productSchema.index({ category: 1 })
+/* Multi-tenancy scaffolding — not yet used by any query. See
+   config/tenant.js. */
+productSchema.index({ tenantId: 1, category: 1 })
 
 export default mongoose.model('Product', productSchema)

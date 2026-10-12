@@ -17,6 +17,12 @@ const userSchema = new mongoose.Schema(
        so a database leak cannot be used to take over an account. */
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
+
+    /* Multi-tenancy scaffolding. Not yet read by any query — see
+       config/tenant.js. When it is, uniqueness becomes per-tenant, so the
+       email index has to become compound (tenantId, email) rather than unique
+       on email alone. */
+    tenantId: { type: String, default: null, index: true },
   },
   { timestamps: true },
 )

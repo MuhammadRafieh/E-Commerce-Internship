@@ -9,6 +9,7 @@ import Stripe from 'stripe'
 import { connectDB } from './config/db.js'
 import { corsOptions } from './config/cors.js'
 import { errorHandler } from './middleware/errorHandler.js'
+import { tenantResolver } from './middleware/tenant.js'
 import authRoutes from './routes/authRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import cartRoutes from './routes/cartRoutes.js'
@@ -63,6 +64,10 @@ app.use(cookieParser())
 app.use(express.json())
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 
+/* No-op unless MULTI_TENANT=true. Mounted before the routes so every handler
+   can read req.tenant. */
+app.use(tenantResolver)
+
 app.use('/api/auth', authRoutes)
 app.use('/api/products', productRoutes)
 app.use('/api/cart', cartRoutes)
@@ -79,5 +84,21 @@ app.use(errorHandler)
 const PORT = process.env.PORT || 5000
 
 connectDB().then(() => {
-  app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+  const server = app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+
+  /* Without this, a port clash throws an unhandled 'error' event and prints a
+     raw stack trace — which under `node --watch` surfaces as the useless
+     "Failed running 'server.js'", with the real cause buried above it. A
+     second instance is the common case during development, so name it. */
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${PORT} is already in use. Another copy of the server is probably ` +
+          'still running — stop it, or set a different PORT in backend/.env.',
+      )
+    } else {
+      console.error('Server failed to start:', err.message)
+    }
+    process.exit(1)
+  })
 })
