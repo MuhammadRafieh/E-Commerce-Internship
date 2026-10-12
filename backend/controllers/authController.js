@@ -1,8 +1,16 @@
 import crypto from 'crypto'
+import bcrypt from 'bcryptjs'
 import User from '../models/User.js'
 import { generateToken } from '../utils/generateToken.js'
 import { env } from '../config/env.js'
 import { sendPasswordResetEmail } from '../utils/sendEmail.js'
+import {
+  DUMMY_HASH,
+  isLocked,
+  recordFailedLogin,
+  clearFailedLogins,
+  lockoutMinutesRemaining,
+} from '../utils/loginLockout.js'
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hour
 
@@ -38,9 +46,27 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
   const { email, password } = req.body
   const user = await User.findOne({ email })
-  if (!user || !(await user.comparePassword(password))) {
+
+  /* Compared even when no user matched, against a hash of a value nobody
+     knows. `if (!user || …)` short-circuits, so a missing account returned
+     measurably faster than a wrong password — an enumeration oracle that needs
+     no rate limit to exploit. */
+  const passwordMatches = await (user
+    ? user.comparePassword(password)
+    : bcrypt.compare(password, DUMMY_HASH))
+
+  if (!user || !passwordMatches) {
+    if (user) await recordFailedLogin(user)
     return res.status(401).json({ message: 'Invalid credentials' })
   }
+
+  /* A locked account reports the same message as a wrong password, so the
+     response cannot be used to discover which addresses are registered. */
+  if (isLocked(user)) {
+    return res.status(401).json({ message: 'Invalid credentials' })
+  }
+
+  await clearFailedLogins(user)
 
   const token = generateToken(user._id, user.role, user.tokenVersion)
   setTokenCookie(res, token)
