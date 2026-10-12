@@ -47,6 +47,46 @@ try {
   console.log(`  FAIL  ${err.code || ''} ${err.message.split('\n')[0]}`)
 }
 
+/* Dependency declaration parity.
+   The import check above is a FALSE PASS for anything resolvable from
+   backend/node_modules. `@upstash/redis` was reachable locally while missing
+   from api/package.json, and vercel.json installs the function with
+   `npm install --prefix api` — so the production cold start would have thrown
+   MODULE_NOT_FOUND and taken the whole API down, with a green local check.
+
+   This compares declarations instead of resolvability, which is what actually
+   determines what gets installed on Vercel. */
+const declaredIn = (pkgPath) =>
+  new Set(
+    Object.keys(
+      JSON.parse(readFileSync(resolve(root, pkgPath), 'utf8')).dependencies || {},
+    ),
+  )
+
+const backendDeps = declaredIn('backend/package.json')
+const apiDeps = declaredIn('api/package.json')
+
+/* Node builtins and relative paths need no declaration. */
+const BUILTIN_PREFIXES = ['node:']
+
+console.log('\ndependency parity (every backend dependency must be declared in api/)')
+let depProblems = 0
+for (const dep of [...backendDeps].sort()) {
+  if (BUILTIN_PREFIXES.some((p) => dep.startsWith(p))) continue
+  if (apiDeps.has(dep)) {
+    console.log(`  OK    ${dep}`)
+  } else {
+    depProblems++
+    failed++
+    console.log(
+      `  FAIL  ${dep}  used by backend code reachable from api/index.js but ` +
+        'not in api/package.json — it will not be installed on Vercel',
+    )
+  }
+}
+
+if (depProblems === 0) console.log('  all backend dependencies are declared in api/')
+
 console.log(
   `\n${failed === 0 ? 'deployment surface looks consistent' : `${failed} problem(s) found`}`,
 )

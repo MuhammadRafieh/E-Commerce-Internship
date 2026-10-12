@@ -12,6 +12,9 @@
     "test:ai": "node scripts/ai-coverage.mjs",
     "verify:deploy": "node scripts/verify-deployment.mjs"
   },
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
     "@upstash/redis": "^1.39.0",
     "bcryptjs": "^2.4.3",
