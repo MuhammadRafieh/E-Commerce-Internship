@@ -20,8 +20,10 @@ import paymentRoutes from './routes/paymentRoutes.js'
 import aiRoutes from './routes/aiRoutes.js'
 import couponRoutes from './routes/couponRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
+import healthRoutes from './routes/healthRoutes.js'
 import Order from './models/Order.js'
 import Product from './models/Product.js'
+import { warmIndex } from './utils/nlp/engine.js'
 
 dotenv.config()
 
@@ -79,12 +81,20 @@ app.use('/api/ai', aiRoutes)
 app.use('/api/coupons', couponRoutes)
 app.use('/api/admin', adminRoutes)
 
+/* Readiness probe. Unauthenticated and mounted last so it reports the state of
+   a fully-configured app. */
+app.use('/api/health', healthRoutes)
+
 app.use(errorHandler)
 
 const PORT = process.env.PORT || 5000
 
 connectDB().then(() => {
   const server = app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+
+  /* Warm the assistant's catalogue index so /api/ai/health reports truthfully
+     instead of `indexed: false` until the first question happens to arrive. */
+  warmIndex()
 
   /* Without this, a port clash throws an unhandled 'error' event and prints a
      raw stack trace — which under `node --watch` surfaces as the useless

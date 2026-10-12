@@ -19,6 +19,7 @@ import uploadRoutes from '../backend/routes/uploadRoutes.js'
 import aiRoutes from '../backend/routes/aiRoutes.js'
 import couponRoutes from '../backend/routes/couponRoutes.js'
 import adminRoutes from '../backend/routes/adminRoutes.js'
+import healthRoutes from '../backend/routes/healthRoutes.js'
 import Order from '../backend/models/Order.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -83,6 +84,7 @@ app.use('/api', paymentRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/coupons', couponRoutes)
 app.use('/api/admin', adminRoutes)
+  app.use('/api/health', healthRoutes)
 
 app.use(errorHandler)
 

@@ -12,6 +12,8 @@ import {
   categoryLabel,
 } from './respond.js'
 import { splitWords, stem } from './text.js'
+import { classifyScope, declineReply, isPolicyQuestion, isSocial, socialReply } from './scope.js'
+import { policyReply } from './respond.js'
 
 /** Length of the common prefix of two strings. */
 const sharedPrefix = (a, b) => {
@@ -22,6 +24,11 @@ const sharedPrefix = (a, b) => {
 }
 
 const RESULT_LIMIT = 6
+
+/* How many ranked products the LLM selection mode is offered. Wider than
+   RESULT_LIMIT on purpose: if the pool is exactly the result set, asking the
+   model to "choose" is a formality with one possible answer. */
+const POOL_LIMIT = 12
 
 /* Indexes are rebuilt lazily: a catalogue change should be picked up without
    a restart, but not at the cost of rebuilding on every message. The index is
@@ -39,6 +46,22 @@ const loadCatalogue = async () => {
 
 const invalidate = () => {
   cache = { products: null, index: null, at: 0 }
+}
+
+/**
+ * The whole catalogue, shaped for the model.
+ *
+ * Used by API mode, where the model answers from the full inventory rather than
+ * from a locally ranked subset. Reuses the same 30-second cache as BM25, so
+ * switching modes does not add a query per message, and a product added
+ * through the admin panel still appears within one TTL window.
+ */
+export const getCatalogueForModel = async () => {
+  const all = await loadCatalogue()
+  return {
+    products: all.map(shape),
+    categories: [...new Set(all.map((p) => p.category).filter(Boolean))],
+  }
 }
 
 /** Introspection for the health endpoint. */
@@ -142,6 +165,33 @@ const shape = (p) => ({
  * @param {object} [options.previous] last assistant turn, for refinements
  */
 export const answer = async (message, { previous = null } = {}) => {
+  const u0 = understand(message, { vocabulary: new Set(), categories: [] })
+
+  /* --- Scope check, before any database work ---
+     Placed ahead of retrieval so a joke or a weather question costs nothing
+     and never reaches BM25. The model is skipped for these too: it is
+     instructed to decline, but a decline should not depend on a prompt being
+     obeyed. */
+  const scope = classifyScope(u0.text)
+  if (scope.offTopic) {
+    return {
+      reply: declineReply(message.length),
+      products: [],
+      meta: { kind: 'offtopic', matched: scope.reason },
+    }
+  }
+
+  /* "thanks" / "ok" carry no request. Answered with no products so the
+     shopper is not shown a fresh set of cards for a message that asked for
+     nothing. */
+  if (isSocial(u0.text)) {
+    return {
+      reply: socialReply(message),
+      products: [],
+      meta: { kind: 'social' },
+    }
+  }
+
   const all = await loadCatalogue()
   const index = cache.index
   const categories = [...new Set(all.map((p) => p.category).filter(Boolean))]
@@ -154,6 +204,18 @@ export const answer = async (message, { previous = null } = {}) => {
   /* --- Meta questions --- */
   if (/\b(help|what can you do|how do i use|commands|capabilities)\b/.test(u.text)) {
     return { reply: capabilities(), products: [], meta: { kind: 'help' } }
+  }
+
+  /* --- Store policy ---
+     "Do you ship?" is in scope but names no product, so without this it falls
+     through to "nothing matched". Answered from policy text rather than the
+     catalogue, which is why it is handled before the hasSignal gate. */
+  if (isPolicyQuestion(u.text)) {
+    return {
+      reply: policyReply(),
+      products: [],
+      meta: { kind: 'policy' },
+    }
   }
 
   const hasSignal =
@@ -169,16 +231,71 @@ export const answer = async (message, { previous = null } = {}) => {
     Boolean(u.sort) ||
     u.intents.length > 0
 
+  /* --- A follow-up with no search signal acts on the previous turn ---
+     "cheaper than that" and "is it in stock?" carry only a refinement or
+     pronoun once the masked spans are removed, so there is nothing left to
+     look up. Rather than ask the shopper to name a product again — or worse,
+     silently answer about the whole catalogue — re-apply the request to the
+     products already on screen. This is what makes the assistant feel like it
+     was listening. */
+  if (!hasSignal && previous?.products?.length) {
+    const names = new Set(previous.products.map((p) => String(p.name).toLowerCase()))
+    const subset = all.filter((p) => names.has(String(p.name).toLowerCase()))
+
+    if (subset.length) {
+      /* "cheaper" and "more expensive" carry a direction; "is it in stock"
+         does not, so leave the order untouched rather than guess. */
+      const ascending = /cheaper|less expensive/.test(u.text)
+      const descending = /more expensive/.test(u.text)
+      const sorted = ascending
+        ? [...subset].sort((a, b) => a.price - b.price)
+        : descending
+          ? [...subset].sort((a, b) => b.price - a.price)
+          : subset
+
+      const shown = sorted.slice(0, RESULT_LIMIT)
+
+      /* A stock or deal question about specific products is answered as a
+         confirmation, not as a fresh search result. */
+      if (u.inStockOnly || u.dealsOnly) {
+        const matches = u.inStockOnly
+          ? shown.filter((p) => (p.stock ?? 0) > 0)
+          : shown.filter((p) => p.originalPrice && p.originalPrice > p.price)
+
+        return {
+          reply: matches.length
+            ? matches.length === 1
+              ? `Yes - ${matches[0].name} is ${u.inStockOnly ? 'in stock' : 'on deal'}.`
+              : `Yes - all ${matches.length} of those are ${u.inStockOnly ? 'in stock' : 'on deal'}.`
+            : `None of those are ${u.inStockOnly ? 'in stock right now' : 'on deal at the moment'}.`,
+          products: matches.map(shape),
+          meta: { kind: 'confirmed', total: matches.length },
+        }
+      }
+
+      return {
+        reply: describeRefinement({
+          query: u,
+          products: shown,
+          previousNames: previous.products.map((p) => p.name),
+        }),
+        products: shown.map(shape),
+        meta: { kind: 'refined', query: describeQuery(u), total: sorted.length },
+      }
+    }
+  }
+
   /* --- Nothing actionable --- */
   if (!hasSignal) {
     if (u.isQuestion) {
       return {
         reply: describeCatalogue(sortAndSlice(all, u), categories),
         products: sortAndSlice(all, u).map(shape),
+        candidates: sortAndSlice(all, u).map(shape),
         meta: { kind: 'catalogue' },
       }
     }
-    return { reply: clarify(u), products: [], meta: { kind: 'clarify' } }
+    return { reply: clarify(u), products: [], candidates: [], meta: { kind: 'clarify' } }
   }
 
   const filter = buildFilter(u)
@@ -284,6 +401,7 @@ export const answer = async (message, { previous = null } = {}) => {
       return {
         reply: `${reason} Here is the closest we have in ${scope}.`,
         products: fallback.map(shape),
+        candidates: relaxed.slice(0, POOL_LIMIT).map(shape),
         meta: { kind: 'widened', query: describeQuery(u), total: relaxed.length },
       }
     }
@@ -291,6 +409,7 @@ export const answer = async (message, { previous = null } = {}) => {
     return {
       reply: reason,
       products: [],
+      candidates: [],
       meta: { kind: 'none', query: describeQuery(u) },
     }
   }
@@ -307,6 +426,11 @@ export const answer = async (message, { previous = null } = {}) => {
   return {
     reply,
     products: sorted.slice(0, RESULT_LIMIT).map(shape),
+    /* A wider ranked pool, for the LLM selection mode to choose from. The
+       shopper still only ever sees `products` (or, in select mode, a subset of
+       this list) — the pool exists so the model has real choice to make rather
+       than a foregone conclusion. */
+    candidates: sorted.slice(0, POOL_LIMIT).map(shape),
     meta: {
       kind: isRefinement ? 'refined' : 'results',
       query: describeQuery(u),
@@ -330,3 +454,25 @@ const describeQuery = (u) => {
 }
 
 export const resetIndex = invalidate
+
+/**
+ * Build the catalogue index ahead of the first question.
+ *
+ * Previously the index was built lazily on the first `/api/ai/chat`, which made
+ * `GET /api/ai/health` report `indexed: false, vocabulary: 0` on a perfectly
+ * healthy server — a health check that reads as broken until someone happens to
+ * ask a question. Warming at boot costs one query and one index build per
+ * process, and makes the endpoint truthful.
+ *
+ * Failures are logged, not fatal: the index rebuilds lazily anyway, so a warm-up
+ * problem must not stop the server from serving the shop.
+ */
+export const warmIndex = async () => {
+  const started = Date.now()
+  try {
+    await loadCatalogue()
+    console.log(`[ai] catalogue indexed in ${Date.now() - started}ms`)
+  } catch (err) {
+    console.warn('[ai] index warm-up failed (will retry lazily):', err.message)
+  }
+}
