@@ -65,6 +65,76 @@ strictly than the one it flows into becomes the way around the stricter one.
 
 ---
 
+## Fastest route: one command
+
+The checklist above is the reference. If the `gh` CLI is authenticated, this
+applies the whole rule for `main` in one step, so nothing has to be ticked by
+hand in the UI.
+
+```bash
+gh auth login                      # one-time; needs admin access to the repo
+```
+
+Then:
+
+```bash
+REPO=MuhammadRafieh/E-Commerce-Internship
+BRANCH=main
+
+gh api -X PUT "repos/$REPO/branches/$BRANCH/protection" \
+  --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": [
+      "Verify deployment surface",
+      "Verify AI assistant coverage",
+      "Unit and integration tests",
+      "Build frontend",
+      "Fail if a secret is committed"
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": true,
+    "required_approving_review_count": 1
+  },
+  "restrictions": null,
+  "required_linear_history": true,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+JSON
+```
+
+Read it back to confirm:
+
+```bash
+gh api "repos/$REPO/branches/$BRANCH/protection" --jq '.required_status_checks.contexts'
+```
+
+**Note:** `required_linear_history` and `required_conversation_resolution` need
+GitHub Pro or a public repository. If either is rejected, drop that key and
+re-run — the rest of the rule still applies.
+
+### If `gh auth status` reports an invalid token
+
+That is the state this repository was last seen in. `gh` is installed but its
+stored credential has expired, so nothing here can be applied without
+re-authenticating:
+
+```bash
+gh auth logout -h github.com -u MuhammadRafieh
+gh auth login -h github.com      # opens a browser, paste the code
+```
+
+This is the one outstanding item that cannot be automated — it needs a human to
+complete an interactive login.
+
+---
+
 ## Verify after configuring
 
 ```bash
