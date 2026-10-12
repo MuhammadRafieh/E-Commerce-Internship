@@ -23,3 +23,11 @@ coverage/
 # User-uploaded files (admin panel) — keep the directory, not the contents
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# One-off conversion helpers for the proposal document. Regenerable, and
+# specific to one machine's Word install.
+convert_*.ps1
+
+# Word lock files, created when a .docx is open in Word.
+~$*.docx
+~$*.doc

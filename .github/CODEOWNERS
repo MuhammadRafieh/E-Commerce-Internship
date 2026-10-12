@@ -1,0 +1,29 @@
+# Code owners
+
+# Default owner for everything not matched below.
+# GitHub requests a review from this owner when a PR touches a path with no
+# more specific rule.
+*                       @MuhammadRafieh
+
+# Auth is the highest-risk area in the project: privilege boundaries, token
+# handling, password storage. An extra pair of eyes is warranted.
+backend/middleware/auth.js      @MuhammadRafieh
+backend/utils/loginLockout.js   @MuhammadRafieh
+backend/config/tenant.js        @MuhammadRafieh
+backend/middleware/tenant.js    @MuhammadRafieh
+backend/models/User.js          @MuhammadRafieh
+
+# Payments and orders touch money and stock levels.
+backend/controllers/paymentController.js  @MuhammadRafieh
+backend/controllers/orderController.js   @MuhammadRafieh
+backend/models/Order.js                  @MuhammadRafieh
+
+# Deployment configuration changes what ships to production.
+vercel.json                      @MuhammadRafieh
+backend/api/index.js             @MuhammadRafieh
+.github/workflows/               @MuhammadRafieh
+
+# NOTE: CODEOWNERS only requests reviews. It does not *require* one unless the
+# branch protection rule "Require review from Code Owners" is enabled — see
+# docs/BRANCH_PROTECTION.md, which is a manual checklist because this
+# repository's settings cannot be configured from the CLI.

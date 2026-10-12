@@ -1,0 +1,21 @@
+# Keep line endings consistent across platforms. Without this, the same file
+# diffs as fully changed depending on who checks it out.
+
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.woff binary
+*.woff2 binary
+
+# Lockfiles are machine-generated and should not be reformatted.
+package-lock.json -diff
