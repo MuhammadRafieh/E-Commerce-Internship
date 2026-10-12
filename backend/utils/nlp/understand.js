@@ -71,6 +71,20 @@ const spansForPhrases = (text, phrases) => {
 }
 
 /**
+ * Words that refer back to something already mentioned.
+ *
+ * These are conversational, never product keywords, so they are masked out
+ * before BM25 sees them. Without this, "cheaper than that" searched for the
+ * word "that", matched nothing, and answered `I don't stock "that"` — the
+ * exact phrasing the engine is supposed to reserve for a product that does
+ * not exist.
+ */
+const PRONOUN_WORDS = [
+  'that', 'this', 'these', 'those', 'it', 'them', 'they', 'theyre',
+  'one', 'ones', 'such', 'same', 'another',
+]
+
+/**
  * Turns a shopper sentence into a structured query.
  *
  * Every field is scored or explicitly nulled — nothing is guessed silently.
@@ -205,6 +219,11 @@ export const understand = (
     ...spansForPhrases(text, RECIPIENT_WORDS),
     ...spansForPhrases(text, INTENT_PATTERNS.forWho || []),
     ...(result.categoryHint ? spansForPhrases(text, [result.categoryHint]) : []),
+    /* Anaphora points at something already on screen. "cheaper than that"
+       was failing because "that" became a BM25 search term, matched nothing,
+       and the engine reported `I don't stock "that"` — a pronoun is never a
+       product name. */
+    ...spansForPhrases(text, PRONOUN_WORDS),
   ])
 
   const candidates = contentWords(masked).filter((w) => !FILLER.has(w))

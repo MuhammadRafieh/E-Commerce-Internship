@@ -249,6 +249,34 @@ test('unicode input does not throw', () => {
   assert.equal(typeof u.text, 'string')
 })
 
+test('a pronoun in a refinement is not treated as a product keyword', () => {
+  // Regression: "cheaper than that" searched for the word "that", matched
+  // nothing, and replied `I don't stock "that"` — phrasing the engine is
+  // supposed to reserve for a product that genuinely does not exist.
+  for (const msg of [
+    'cheaper than that',
+    'is that in stock',
+    'do you have something like this',
+    'show me those',
+    'is it on sale',
+    'a cheaper one',
+  ]) {
+    const u = parse(msg)
+    for (const pronoun of ['that', 'this', 'those', 'it', 'one', 'them']) {
+      assert.equal(
+        u.terms.includes(pronoun),
+        false,
+        `"${msg}" leaked "${pronoun}" into terms: ${JSON.stringify(u.terms)}`,
+      )
+    }
+  }
+})
+
+test('pronoun masking does not swallow real product words', () => {
+  const u = parse('show me the necklace')
+  assert.deepEqual(u.terms, ['necklace'])
+})
+
 test('no vocabulary supplied is tolerated', () => {
   const u = understand('wireless headphones', { categories: CATEGORIES })
   assert.deepEqual(u.terms, ['wireless', 'headphone'])

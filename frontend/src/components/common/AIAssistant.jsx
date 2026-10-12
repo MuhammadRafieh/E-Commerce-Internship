@@ -29,14 +29,50 @@ const GREETING = {
 
 const MAX_LENGTH = 500
 
+/**
+ * Header caption, derived from the engine the backend reports.
+ *
+ * This used to be a hardcoded "Runs locally · no external service", which was
+ * true when the assistant was pure BM25 and templated replies — and became a
+ * lie the moment an LLM was wired in. Showing the real engine means the badge
+ * tells the shopper whether a message was answered by a model or by the
+ * on-server rules, which is the honest thing to display next to a chat that
+ * sometimes falls back.
+ */
+const ENGINE_LABELS = {
+  api: 'AI assistant · answers from our live catalogue',
+  'local-nlp+llm+select': 'AI assisted · searches our live catalogue',
+  'local-nlp+llm': 'AI assisted · searches our live catalogue',
+  'local-nlp': 'Runs locally · no external service',
+}
+
+const engineLabel = (engine) =>
+  ENGINE_LABELS[engine] || 'Searches our live catalogue'
+
 export default function AIAssistant() {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState([GREETING])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [lastMeta, setLastMeta] = useState(null)
+  const [engine, setEngine] = useState(null)
   const listRef = useRef(null)
   const inputRef = useRef(null)
+
+  /* Fetched once, lazily, the first time the panel is opened. A failing health
+     check is not worth an error state — the label simply falls back to the
+     neutral caption. */
+  const engineFetched = useRef(false)
+  useEffect(() => {
+    if (!open || engineFetched.current) return
+    engineFetched.current = true
+    api
+      .get('/ai/health')
+      .then((res) => {
+        if (res.data?.engine) setEngine(res.data.engine)
+      })
+      .catch(() => {})
+  }, [open])
 
   useEffect(() => {
     if (listRef.current) {
@@ -65,12 +101,22 @@ export default function AIAssistant() {
          previous assistant turn's products as context. */
       const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
 
+      /* Recent turns go too, so the assistant can follow references across
+         messages ("cheaper than that", "does it come in black?"). Built from
+         the pre-send list so the message just typed is not duplicated — it
+         travels as `message`. */
+      const history = messages
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text)
+        .slice(-6)
+        .map((m) => ({ role: m.role, text: m.text }))
+
       setMessages((prev) => [...prev, { role: 'user', text, products: [] }])
       setSending(true)
 
       try {
         const res = await api.post('/ai/chat', {
           message: text,
+          history,
           previous: lastAssistant?.products?.length
             ? { products: lastAssistant.products.map((p) => ({ name: p.name })) }
             : null,
@@ -134,7 +180,7 @@ export default function AIAssistant() {
                 <p className="text-sm font-semibold flex items-center gap-1.5">
                   Shopping Assistant
                 </p>
-                <p className="text-xs text-white/70">Runs locally · no external service</p>
+                <p className="text-xs text-white/70">{engineLabel(engine)}</p>
               </div>
             </div>
             <div className="flex items-center gap-1">

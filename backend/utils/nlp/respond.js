@@ -151,5 +151,63 @@ export const capabilities = () =>
     '• gift ideas — "gift for my dad under 2000"',
   ].join('\n')
 
+/**
+ * Store policy answer.
+ *
+ * These are facts about the store, not products, so they cannot come from the
+ * catalogue. Kept as templates so a rate-limited LLM has something to fall
+ * back to, and kept factual so the model has a single source to copy from
+ * rather than improvising a shipping timeline.
+ */
+const POLICY_ANSWERS = [
+  {
+    match: /\b(ship|shipping|delivery|deliver|courier|how long|when.*(arrive|reach))\b/,
+    reply:
+      'We ship across Pakistan. Delivery takes 3-5 working days, and you can pay cash on delivery or by card at checkout.',
+  },
+  {
+    match: /\b(return|refund|exchange|money back)\b/,
+    reply:
+      'Returns are accepted within 7 days of delivery on unused items with their original packaging. Refunds go back to the original payment method.',
+  },
+  {
+    match: /\b(payment|pay|checkout|cash|card|installments?)\b/,
+    reply:
+      'You can pay cash on delivery, by card, or through a mobile wallet at checkout. We do not offer installments.',
+  },
+  {
+    match: /\b(warranty|guarantee|broken|defective|defect)\b/,
+    reply:
+      'Every order is covered by a 1-week warranty against manufacturing defects. Contact support with your order number and we will arrange a replacement.',
+  },
+  {
+    match: /\b(coupon|promo|discount code|voucher|offer code)\b/,
+    reply:
+      'Apply a discount code in the checkout coupon box. Codes are tied to specific promotions and cannot be stacked.',
+  },
+  {
+    match: /\b(support|contact|help desk|talk to (someone|human|agent)|phone)\b/,
+    reply:
+      'Customer support is open 9am to 8pm, seven days a week, by phone, email, or the contact form in the footer.',
+  },
+  {
+    match: /\b(hours|open|closing|address|located|where.*store)\b/,
+    reply:
+      'We are online, so there is no walk-in shop. The team is available 9am-8pm, seven days a week.',
+  },
+  {
+    match: /\b(order status|track|cancel.*order|my order)\b/,
+    reply:
+      'You can track or cancel an order from your account page under Orders. Cancellations are possible any time before the item ships.',
+  },
+]
+
+export const policyReply = (text = '') => {
+  const hit = POLICY_ANSWERS.find((a) => a.match.test(text))
+  return hit
+    ? hit.reply
+    : 'You can pay cash on delivery or by card, delivery is 3-5 working days across Pakistan, and returns are accepted within 7 days.'
+}
+
 /** Short label for a category slug. */
 export const categoryLabel = (slug) => (slug ? titleCase(String(slug).replace(/-/g, ' ')) : null)
