@@ -45,6 +45,10 @@ const orderSchema = new mongoose.Schema(
     itemsPrice: { type: Number, required: true },
     shippingPrice: { type: Number, required: true },
     discount: { type: Number, default: 0 },
+    /* Which coupon produced `discount`. Recorded because a financial adjustment
+       without the code that caused it cannot be audited: "which orders used
+       SAVE20?" was unanswerable, and a disputed discount had no evidence. */
+    couponCode: { type: String, default: null },
     totalPrice: { type: Number, required: true },
     isPaid: { type: Boolean, default: false },
     paidAt: Date,

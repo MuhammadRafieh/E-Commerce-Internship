@@ -1,50 +1,24 @@
 import Coupon from '../models/Coupon.js'
+import { applyCoupon as evaluateCoupon, money } from '../utils/pricing.js'
 
-/* ─── shared validation logic ─── */
+/**
+ * Coupon rules live in `utils/pricing.js`. This function only fetches the row
+ * and delegates — the arithmetic used to be duplicated here, which is how a
+ * rule can pass its own tests and still disagree with the one applied at
+ * checkout.
+ */
 async function validateCouponCode(code, orderTotal) {
-  const result = { valid: false, discount: 0, finalTotal: orderTotal, coupon: null, message: '' }
-
   if (!code || orderTotal == null) {
-    result.message = 'Coupon code and order total are required'
-    return result
+    return { valid: false, discount: 0, finalTotal: orderTotal, coupon: null, message: 'Coupon code and order total are required' }
   }
 
-  const coupon = await Coupon.findOne({ code: code.toUpperCase(), isActive: true })
+  const coupon = await Coupon.findOne({ code: String(code).toUpperCase(), isActive: true })
+  const result = evaluateCoupon(coupon, orderTotal)
 
-  if (!coupon) {
-    result.message = 'Invalid or expired coupon code'
-    return result
+  return {
+    ...result,
+    finalTotal: money(orderTotal - result.discount),
   }
-
-  if (coupon.expiresAt && new Date() > coupon.expiresAt) {
-    result.message = 'This coupon has expired'
-    return result
-  }
-
-  if (coupon.maxUses != null && coupon.usedCount >= coupon.maxUses) {
-    result.message = 'This coupon has reached its usage limit'
-    return result
-  }
-
-  if (orderTotal < coupon.minOrderValue) {
-    result.message = `Minimum order value of Rs ${coupon.minOrderValue} required for this coupon`
-    return result
-  }
-
-  let discount = 0
-  if (coupon.discountType === 'percentage') {
-    discount = (orderTotal * coupon.discountAmount) / 100
-    if (discount > orderTotal) discount = orderTotal
-  } else {
-    discount = Math.min(coupon.discountAmount, orderTotal)
-  }
-
-  result.valid = true
-  result.discount = Math.round(discount * 100) / 100
-  result.finalTotal = Math.round((orderTotal - discount) * 100) / 100
-  result.coupon = { code: coupon.code, discountType: coupon.discountType, discountAmount: coupon.discountAmount }
-  result.message = `Coupon applied! You saved Rs ${result.discount}`
-  return result
 }
 
 /**
@@ -52,7 +26,8 @@ async function validateCouponCode(code, orderTotal) {
  * Body: { code, orderTotal }
  */
 export const validateCoupon = async (req, res) => {
-  const { code, orderTotal } = req.body
+  const { code } = req.validated
+  const orderTotal = Number(req.body.orderTotal)
   const result = await validateCouponCode(code, orderTotal)
 
   if (!result.valid) {
@@ -74,7 +49,8 @@ export const validateCoupon = async (req, res) => {
  * Validates + increments usedCount
  */
 export const applyCoupon = async (req, res) => {
-  const { code, orderTotal } = req.body
+  const { code } = req.validated
+  const orderTotal = Number(req.body.orderTotal)
   const result = await validateCouponCode(code, orderTotal)
 
   if (!result.valid) {
@@ -118,7 +94,7 @@ export const getCouponById = async (req, res) => {
  * POST /api/coupons — create a new coupon
  */
 export const createCoupon = async (req, res) => {
-  const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.body
+  const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.validated
 
   if (!code || !discountType || discountAmount == null) {
     return res.status(400).json({ message: 'Code, discount type, and discount amount are required' })
@@ -154,7 +130,7 @@ export const createCoupon = async (req, res) => {
  * PUT /api/coupons/:id — update a coupon
  */
 export const updateCoupon = async (req, res) => {
-  const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.body
+  const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.validated
 
   const coupon = await Coupon.findById(req.params.id)
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' })
