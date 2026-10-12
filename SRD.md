@@ -13,7 +13,7 @@
 1. [Introduction](#1-introduction)
 2. [System Architecture](#2-system-architecture)
 3. [Use Case Model](#3-use-case-model)
-4. [Data Flow Diagrams](#4-data-flow-diagrams)
+4. [Business Process Flows](#4-business-process-flows) — DFDs are in `ARCHITECTURE.md`
 5. [Component Specifications](#5-component-specifications)
 6. [State Machines](#6-state-machines)
 7. [Business Rules](#7-business-rules)
@@ -98,7 +98,7 @@ This document covers:
 │  Middleware        │  Config          │  External            │
 │  ┌───────────┐    │  ┌───────────┐   │  ┌───────────────┐  │
 │  │ auth.js   │    │  │ db.js     │   │  │ Stripe SDK    │  │
-│  │ cacheMw   │    │  │ cors.js   │   │  │ Gemini AI     │  │
+│  │ cacheMw   │    │  │ cors.js   │   │  │ Groq API(opt) │  │
 │  │ rateLimit │    │  │ upload.js │   │  │ Redis (opt)   │  │
 │  │ errorHndlr│    │  │ env.js    │   │  └───────────────┘  │
 │  └───────────┘    │  └───────────┘   │                      │
@@ -173,40 +173,84 @@ adminOnly middleware
 
 ## 3. Use Case Model
 
-### 3.1 Use Case Diagram (Textual)
+### 3.1 Use Case Diagram
 
+Rendered rather than described — a textual list is not a use case diagram, and
+it cannot express `<<include>>` / `<<extend>>`, which is where most of the
+analytical value sits. Sources for this diagram, the full use case
+specifications, and the actor table are in `SRS-Complete.md` §3, where IEEE 830
+places them; they are summarised here for the design reader.
+
+```mermaid
+graph LR
+    Guest([Guest])
+    User([Registered User])
+    Admin([Administrator])
+    System([Payment Provider])
+
+    subgraph SYS["<b>E-Commerce Platform</b>"]
+        Browse["Browse &<br/>Search Products"]
+        Details["View Product<br/>Details"]
+        Cart["Manage Cart"]
+        Coupon["Apply Coupon"]
+        Checkout["Checkout"]
+        Pay["Process Payment"]
+        Auth["Register / Login /<br/>Reset Password"]
+        Profile["Manage Profile"]
+        Orders["View Order History"]
+        Assistant["Ask the Shopping<br/>Assistant"]
+        Prod["Manage Products"]
+        OrdAdmin["Manage Orders"]
+        Cat["Manage Categories"]
+        Coup["Manage Coupons"]
+        Sales["View Sales Analytics"]
+        Upload["Upload Image"]
+    end
+
+    Guest --> Browse
+    Guest --> Details
+    Guest --> Cart
+    Guest --> Coupon
+    Guest --> Checkout
+    Guest --> Assistant
+
+    User --> Browse
+    User --> Details
+    User --> Cart
+    User --> Coupon
+    User --> Checkout
+    User --> Auth
+    User --> Profile
+    User --> Orders
+    User --> Assistant
+
+    Admin --> Prod
+    Admin --> OrdAdmin
+    Admin --> Cat
+    Admin --> Coup
+    Admin --> Sales
+    Admin --> Upload
+    Admin --> Orders
+
+    System --> Pay
+
+    Checkout -->|"<<include>>"| Pay
+    Coupon -.->|"<<extend>>"| Checkout
+    OrdAdmin -.->|"<<include>>"| Prod
+    Upload -.->|"<<extend>>"| Prod
+    Orders -.->|"<<extend>>"| Checkout
+
+    classDef actor fill:#12263f,stroke:#3b82f6,color:#e5e7eb
+    classDef uc fill:#0f2f1f,stroke:#22c55e,color:#e5e7eb
+    class Guest,User,Admin,System actor
+    class Browse,Details,Cart,Coupon,Checkout,Pay,Auth,Profile,Orders,Assistant,Prod,OrdAdmin,Cat,Coup,Sales,Upload uc
 ```
-                    ┌──────────────────────┐
-                    │    E-Commerce System  │
-                    └──────────────────────┘
 
-Guest:
-  ├── Browse Products
-  ├── Search/Filter Products
-  ├── View Product Details
-  ├── Manage Cart (Add/Remove/Update)
-  ├── Apply Coupon
-  ├── Guest Checkout (with email)
-  └── Stripe Payment
+The assistant appears **inside** the system boundary, not as an external actor.
+It is a component of this platform: when `GROQ_API_KEY` is set it calls an
+external provider, but the search, retrieval and validation it performs are ours.
 
-Registered User (extends Guest):
-  ├── Login/Logout
-  ├── Register Account
-  ├── Manage Profile
-  ├── Change Password
-  ├── View Order History
-  ├── Manage Wishlist
-  └── Standard Checkout
-
-Admin (extends Registered User):
-  ├── Manage Products (CRUD + multi-image)
-  ├── Manage Orders (view all, update status, mark paid)
-  ├── Confirm Order → Deduct Stock
-  ├── Manage Categories (CRUD)
-  ├── Manage Coupons (CRUD)
-  ├── View Sales Analytics
-  └── Upload Images
-```
+*Diagram validated with Mermaid 11.*
 
 ### 3.2 Detailed Use Cases
 
@@ -253,7 +297,13 @@ Admin (extends Registered User):
 
 ---
 
-## 4. Data Flow Diagrams
+## 4. Business Process Flows
+
+> **Renamed.** This section was titled "Data Flow Diagrams", but §4.1–4.3 are
+> process flows — they show the *order* of steps in an operation, not how data
+> moves between processes and stores. The actual DFD Level 0 and Level 1 are in
+> `ARCHITECTURE.md` §2. Two sections answering to the same name made it easy to
+> cite the wrong one.
 
 ### 4.1 Product Creation Flow
 
@@ -864,15 +914,32 @@ const paymentIntent = await stripe.paymentIntents.create({
 })
 ```
 
-### 9.2 Google Gemini AI Integration
+### 9.2 Assistant Model Integration (Groq, optional)
+
+> **Corrected.** This section previously specified Google Gemini
+> (`gemini-2.0-flash` via `@google/generative-ai`, endpoint
+> `POST /api/ai/recommend`). That integration does not exist. The assistant uses
+> **Groq** with `openai/gpt-oss-120b`, behind `POST /api/ai/chat`. The
+> discrepancy persisted because the design document was written before the
+> assistant was implemented and never revisited.
 
 | Detail | Specification |
 |---|---|
-| SDK | `@google/generative-ai` |
-| Model | `gemini-2.0-flash` |
-| Endpoint | `POST /api/ai/recommend` |
-| Fallback | Aggregation-based recommendations if AI unavailable |
-| Prompt | Sends product data + instruction to return product recommendations |
+| Provider | Groq (OpenAI-compatible) |
+| Transport | `fetch` to `https://api.groq.com/openai/v1/chat/completions` — no SDK dependency |
+| Model | `openai/gpt-oss-120b` (`GROQ_MODEL`) |
+| Endpoint | `POST /api/ai/chat` |
+| Credentials | `GROQ_API_KEY` in environment only — never sent to the client |
+| Output | Validated JSON envelope `{"reply": "..."}`, enforced by `json_schema` |
+| Modes | `phrase` · `select` · `api`, set by `GROQ_ASSISTANT_MODE` |
+| Fallback | Local BM25 retrieval + templated reply when the provider is unavailable, reported as `source: local-fallback` |
+| Grounding | Product ids returned by the model are validated against the database before display |
+| Retry | One retry on 429 (honouring `Retry-After`); 401 is not retried |
+
+**Division of labour.** Retrieval is local and authoritative — BM25 decides
+which products exist. The model may rephrase that result and, in `select` or
+`api` mode, choose which retrieved products to show. It never invents a product.
+See `docs/adr/0002-local-retrieval-before-llm.md`.
 
 ### 9.3 Redis Caching (Optional)
 
@@ -1057,7 +1124,15 @@ JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-GEMINI_API_KEY=...
+# Assistant model (optional — without it the local engine answers)
+GROQ_API_KEY=...
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_ASSISTANT_MODE=phrase          # phrase | select | api
+GROQ_JSON_MODE=true
+
+# Pricing (owned by backend/utils/pricing.js)
+FREE_SHIPPING_THRESHOLD=2000
+SHIPPING_FEE=150
 
 # Frontend (via Vite env)
 VITE_API_URL=http://localhost:5000/api

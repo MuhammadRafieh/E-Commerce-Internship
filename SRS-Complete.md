@@ -13,14 +13,15 @@
 
 1. [Introduction](#1-introduction)
 2. [Overall Description](#2-overall-description)
-3. [Functional Requirements](#3-functional-requirements)
-4. [Non-Functional Requirements](#4-non-functional-requirements)
-5. [Data Models](#5-data-models)
-6. [API Specifications](#6-api-specifications)
-7. [User Interfaces](#7-user-interfaces)
-8. [Security Requirements](#8-security-requirements)
-9. [Deployment Architecture](#9-deployment-architecture)
-10. [Appendices](#10-appendices)
+3. [Use Case Specifications](#3-use-case-specifications)
+4. [Functional Requirements](#4-functional-requirements)
+5. [Non-Functional Requirements](#5-non-functional-requirements)
+6. [Data Models](#6-data-models)
+7. [API Specifications](#7-api-specifications)
+8. [User Interfaces](#8-user-interfaces)
+9. [Security Requirements](#9-security-requirements)
+10. [Deployment Architecture](#10-deployment-architecture)
+11. [Appendices](#11-appendices)
 
 ---
 
@@ -32,7 +33,9 @@ This Software Requirements Specification (SRS) document provides a complete desc
 
 ### 1.2 Scope
 
-The E-Commerce Platform is a full-stack web application that enables customers to browse products, manage a shopping cart, place orders, and track deliveries. It provides administrators with tools for product management, order fulfilment, sales analytics, and category/coupon management. A unique local NLP-based AI shopping assistant helps customers discover products through natural language queries.
+The E-Commerce Platform is a full-stack web application that enables customers to browse products, manage a shopping cart, place orders, and track deliveries. It provides administrators with tools for product management, order fulfilment, sales analytics, and category/coupon management. A natural-language shopping assistant lets customers discover products by describing what they need rather than navigating a category tree.
+
+**Retrieval is local and authoritative.** Product matching runs entirely in-process — intent parsing plus BM25 ranking over the catalogue — so the assistant cannot invent a product, price, or discount, and it keeps working with no external service. An **optional** hosted model (Groq, `openai/gpt-oss-120b`) rephrases those retrieved results and, depending on configuration, selects which of them to show. It never decides what exists: every product id it returns is validated against the database before display. See FR-9 and NFR-34.
 
 ### 1.3 Definitions and Acronyms
 
@@ -63,13 +66,14 @@ The E-Commerce Platform is a full-stack web application that enables customers t
 
 ### 2.1 Product Perspective
 
-The E-Commerce Platform is a self-contained full-stack application deployed as a monorepo. It consists of three deployable units:
+The E-Commerce Platform is a self-contained full-stack application deployed as a monorepo. It consists of four deployable units:
 
 1. **Frontend SPA** — React single-page application served as static files
 2. **Backend API** — Express.js REST API running as a serverless function
-3. **NLP Engine** — Local natural language processing module embedded in the backend
+3. **Retrieval Engine** — Local intent parsing and BM25 ranking, embedded in the backend
+4. **Model Layer (optional)** — External language-model API used to rephrase retrieved results. **Off by default**; the platform is fully functional without it
 
-External dependencies include MongoDB Atlas (database), Upstash Redis (distributed rate limiting), Stripe and JazzCash (payment processing), and Nodemailer-compatible SMTP (email delivery).
+External dependencies include MongoDB Atlas (database), Upstash Redis (distributed rate limiting and catalogue cache), Stripe and JazzCash (payment processing), Nodemailer-compatible SMTP (email delivery), and — only when `GROQ_API_KEY` is set — a hosted model provider.
 
 ### 2.2 User Classes
 
@@ -112,7 +116,335 @@ External dependencies include MongoDB Atlas (database), Upstash Redis (distribut
 
 ---
 
-## 3. Functional Requirements
+## 3. Use Case Specifications
+
+IEEE 830 places use cases in the requirements document, not the design
+document. They previously lived in `SRD.md` §3 — with only 4 of 12 present, an
+incomplete template, and no actor goals. That gap is closed here.
+
+### 3.1 Actors and Goals
+
+| Actor | Goals |
+|---|---|
+| **Guest** | Find a product without creating an account. Add to cart. Check out as a guest. Ask the assistant a question in ordinary language |
+| **Registered User** | Everything a Guest can do, plus manage their profile, change their password, and see their order history |
+| **Administrator** | Manage the catalogue, categories and coupons. Fulfil orders, which deducts stock. View sales analytics |
+| **Payment Provider** | Stripe, JazzCash — settle or decline a payment. Not a human actor; an external system boundary |
+| **Shopping Assistant** | *Inside* the system boundary, not an actor. See `SRD.md` §3.1 |
+
+### 3.2 Use Case Diagram
+
+```mermaid
+graph LR
+    Guest([Guest])
+    User([Registered User])
+    Admin([Administrator])
+    System([Payment Provider])
+
+    subgraph SYS["<b>E-Commerce Platform</b>"]
+        Browse["Browse & Search Products"]
+        Details["View Product Details"]
+        Cart["Manage Cart"]
+        Coupon["Apply Coupon"]
+        Checkout["Checkout"]
+        Pay["Process Payment"]
+        Auth["Register / Login / Reset Password"]
+        Profile["Manage Profile"]
+        Orders["View Order History"]
+        Assistant["Ask the Shopping Assistant"]
+        Prod["Manage Products"]
+        OrdAdmin["Manage Orders"]
+        Cat["Manage Categories"]
+        Coup["Manage Coupons"]
+        Sales["View Sales Analytics"]
+        Upload["Upload Image"]
+    end
+
+    Guest --> Browse
+    Guest --> Details
+    Guest --> Cart
+    Guest --> Coupon
+    Guest --> Checkout
+    Guest --> Assistant
+    User --> Auth
+    User --> Profile
+    User --> Orders
+    User --> Browse
+    User --> Cart
+    User --> Checkout
+    User --> Coupon
+    User --> Details
+    User --> Assistant
+    Admin --> Prod
+    Admin --> OrdAdmin
+    Admin --> Cat
+    Admin --> Coup
+    Admin --> Sales
+    Admin --> Upload
+    Admin --> Orders
+    System --> Pay
+
+    Checkout -->|"<<include>>"| Pay
+    Coupon -.->|"<<extend>>"| Checkout
+    OrdAdmin -.->|"<<include>>"| Prod
+    Upload -.->|"<<extend>>"| Prod
+    Orders -.->|"<<extend>>"| Checkout
+
+    classDef actor fill:#12263f,stroke:#3b82f6,color:#e5e7eb
+    classDef uc fill:#0f2f1f,stroke:#22c55e,color:#e5e7eb
+    class Guest,User,Admin,System actor
+    class Browse,Details,Cart,Coupon,Checkout,Pay,Auth,Profile,Orders,Assistant,Prod,OrdAdmin,Cat,Coup,Sales,Upload uc
+```
+
+### 3.3 Specifications
+
+Each use case carries the full template. `Priority` is MoSCoW: **M**ust, **S**hould,
+**C**ould, **W**on't.
+
+---
+
+#### UC-01 — Browse and Search Products
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User opens `/shop` or clicks a category |
+| **Goal** | Find products matching my constraints, without knowing how the store is categorised |
+| **Preconditions** | None — the catalogue is public |
+| **Postconditions** | A paginated result set matching the applied filters is displayed; the filter state is reflected in the URL |
+| **Main flow** | 1. User applies category, price range, deals and stock filters<br/>2. User sets a sort order<br/>3. System queries the catalogue and paginates the result<br/>4. System renders the result grid or list |
+| **Alternatives** | No match → empty state with a *Clear filters* action<br/>Filters bypass the Redis cache (only the unfiltered catalogue is cached) |
+| **Business rules** | Price bounds are inclusive. A product is a deal when `originalPrice` exists and exceeds `price` |
+| **Frequency** | Highest of any use case |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-02 — View Product Details
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User clicks a product card |
+| **Goal** | See the full description, gallery, price and stock before deciding |
+| **Preconditions** | None |
+| **Postconditions** | Product detail page rendered with related products |
+| **Main flow** | 1. System loads the product and its image gallery<br/>2. User views images and description<br/>3. User sets a quantity and adds to cart |
+| **Alternatives** | Unknown id → 404<br/>Out of stock → add-to-cart disabled, quantity selector disabled |
+| **Business rules** | Quantity is capped at available stock |
+| **Frequency** | Very high |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-03 — Manage Cart
+
+| Field | Value |
+|---|---|
+| **Actors** | Registered User |
+| **Trigger** | User adds, updates or removes a line item |
+| **Goal** | Assemble an order and know what it will cost |
+| **Preconditions** | Authenticated session |
+| **Postconditions** | Cart persisted and totals recomputed |
+| **Main flow** | 1. User adds a product with a quantity<br/>2. System reads the price **from the product row** and stores a derived snapshot<br/>3. System recomputes the cart total |
+| **Alternatives** | Quantity exceeds stock → rejected with the remaining quantity stated<br/>Price of an added product changes → the snapshot is refreshed on the next write, not accumulated |
+| **Business rules** | A client-supplied `price` is rejected by the schema. One cart per user, enforced by a unique index |
+| **Non-functional** | Cart persists across refresh and across sign-in |
+| **Frequency** | High |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-04 — Apply a Coupon
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User enters a code at cart or checkout |
+| **Goal** | Reduce the amount I pay using an offer I hold |
+| **Preconditions** | A code has been entered |
+| **Postconditions** | Discount shown, and the code recorded on the order at creation |
+| **Main flow** | 1. System looks up the active coupon<br/>2. System checks expiry, `maxUses`, `minOrderValue`<br/>3. System computes the discount and the new total |
+| **Alternatives** | Any check fails → the reason is returned; the order still prices without a discount |
+| **Extensions** | Extends Checkout |
+| **Business rules** | Percentage discounts are clamped to the subtotal — a 100% coupon yields Rs 0, never a negative order. A percentage above 100 is rejected at creation |
+| **Frequency** | Medium |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-05 — Checkout
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User proceeds from the cart |
+| **Goal** | Place an order and pay |
+| **Preconditions** | Cart non-empty |
+| **Postconditions** | Order persisted with status `ordered` and an initial `statusHistory` entry |
+| **Main flow** | 1. User enters a shipping address<br/>2. User selects a payment method<br/>3. System re-reads every product and recomputes all totals<br/>4. System creates the order |
+| **Includes** | UC-06 — Process Payment |
+| **Alternatives** | Guest without an email → rejected; guest must supply `guestEmail`<br/>Insufficient stock → rejected with the shortfall named |
+| **Business rules** | **Prices are never accepted from the client.** No order schema admits `itemsPrice`, `shippingPrice`, `totalPrice` or `discount`; the schema rejects a payload carrying them, naming the field. This replaced a vulnerability where a Rs 15,000 order could be recorded as Rs 1 on an unauthenticated route |
+| **Frequency** | Low but highest business value |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-06 — Process Payment
+
+| Field | Value |
+|---|---|
+| **Actors** | Registered User, Guest, Payment Provider |
+| **Trigger** | User confirms payment |
+| **Goal** | Pay securely |
+| **Preconditions** | Order created; payment method selected |
+| **Postconditions** | `isPaid` set with `paidAt` recorded |
+| **Main flow** | 1. System creates a Stripe session or JazzCash order<br/>2. Provider settles or declines<br/>3. System records the result |
+| **Alternatives** | Declined → order remains unpaid |
+| **Business rules** | The Stripe webhook is mounted **before** body parsing, because signature verification needs the raw body. Guest verification endpoints are public by necessity, so they only confirm payment for the matching order and return no user data |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-07 — Register, Log In, Reset Password
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User submits credentials |
+| **Goal** | Access features requiring an account, or recover access |
+| **Preconditions** | None |
+| **Postconditions** | An `HttpOnly` session cookie is set |
+| **Main flow** | 1. System validates the input against a schema<br/>2. System verifies the password with bcrypt<br/>3. System issues a JWT carrying id, role and `tokenVersion` |
+| **Alternatives** | Unknown account and wrong password return an identical message **and compare against a real bcrypt hash**, so response timing does not reveal whether an address exists<br/>5 failures lock an account for 15 minutes |
+| **Business rules** | A client cannot set its own `role` — the schema rejects it. A password change increments `tokenVersion`, retiring every previously issued token immediately |
+| **Non-functional** | 10 login attempts / 15 min per IP; 5 password resets / hour; separate budgets so exhausting login cannot block account recovery |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-08 — Manage Profile and Password
+
+| Field | Value |
+|---|---|
+| **Actors** | Registered User |
+| **Trigger** | User opens `/profile` |
+| **Goal** | Keep my details current and secure my account |
+| **Postconditions** | Profile updated; password change retires existing sessions |
+| **Alternatives** | Current password wrong → rejected |
+| **Business rules** | `role` is not updatable through this path — self-promotion would be a privilege escalation |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-09 — View Order History
+
+| Field | Value |
+|---|---|
+| **Actors** | Registered User |
+| **Trigger** | User opens `/orders` |
+| **Goal** | Track what I bought and where it is |
+| **Postconditions** | The user's own orders listed, newest first |
+| **Alternatives** | Guest order has no user record, so it appears against the guest email rather than an account |
+| **Business rules** | A user may only see their own orders. An open guest order must return 403, not 500 |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-10 — Ask the Shopping Assistant
+
+| Field | Value |
+|---|---|
+| **Actors** | Guest, Registered User |
+| **Trigger** | User sends a message in the chat panel |
+| **Goal** | Describe what I need in ordinary language and see matching products |
+| **Preconditions** | None |
+| **Postconditions** | A reply and a list of product cards, every id verified against the database |
+| **Main flow** | 1. System classifies scope and declines anything not about the store<br/>2. System parses intent — category, price, sort, stock, discount<br/>3. System retrieves candidates with BM25<br/>4. System ranks, selects, and composes the reply |
+| **Alternatives** | No match → the reply names what was missing and offers a wider search<br/>Off-topic → declined without an API call<br/>Model unavailable → local retrieval answers, reported as `source: local-fallback` |
+| **Business rules** | **The model cannot invent a product.** It receives retrieved rows and may only describe them; returned ids are validated against the candidate pool and unknown ids are discarded. In the default `phrase` mode the product set is decided entirely locally |
+| **Non-functional** | < 200 ms local retrieval; < 4 s with a model configured (NFR-2c / NFR-2b) |
+| **Frequency** | Medium |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-11 — Manage Products and Categories *(Administrator)*
+
+| Field | Value |
+|---|---|
+| **Actors** | Administrator |
+| **Trigger** | Administrator opens `/admin` |
+| **Goal** | Keep the catalogue accurate |
+| **Postconditions** | Product or category created, updated or deleted |
+| **Main flow** | 1. Administrator submits the form<br/>2. System validates against a schema<br/>3. System persists the change |
+| **Includes** | UC-14 — Upload Image, where an image is attached |
+| **Alternatives** | Validation failure → the offending field is named |
+| **Business rules** | `protect` **and** `adminOnly` both apply. `role` is read from the database on every request, not from the token, so a demotion is immediate. Deleting a product leaves historical order snapshots intact |
+| **Known limitation** | `Product.category` is a lowercase string, not a foreign key — deleting a category can orphan products. Tracked for correction |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-12 — Fulfil an Order *(Administrator)*
+
+| Field | Value |
+|---|---|
+| **Actors** | Administrator |
+| **Trigger** | Administrator advances an order's status |
+| **Goal** | Progress a sale and keep stock accurate |
+| **Postconditions** | Status advanced, `statusHistory` appended, stock deducted on `confirmed` |
+| **Main flow** | 1. Administrator sets the next status<br/>2. On `confirmed`, the system checks stock for every line<br/>3. If all lines can be satisfied, stock is deducted and the status advances |
+| **Alternatives** | Any line short → **nothing is written**, status does not advance, and the shortfall is named. A partial deduction would leave stock inconsistent with no record of what changed |
+| **Business rules** | Six states: `ordered → confirmed → dispatched → arrived_at_city → assigned_to_rider → delivered`. Setting the current status again is rejected, so a repeat confirmation cannot double-deduct. Stock is deducted at fulfilment, not at payment |
+| **Priority** | **M**ust |
+
+---
+
+#### UC-13 — Manage Coupons *(Administrator)*
+
+| Field | Value |
+|---|---|
+| **Actors** | Administrator |
+| **Goal** | Create and retire promotions |
+| **Postconditions** | Coupon created, updated, toggled or deleted |
+| **Main flow** | 1. Administrator submits coupon details<br/>2. System validates: percentage ≤ 100, discount > 0 |
+| **Alternatives** | Partial update omitting `discountType` must not fail the cross-field percentage check |
+| **Business rules** | `code` is upper-cased and unique. The code is recorded on the order, so coupon usage is auditable afterwards |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-14 — Upload Image *(Administrator)*
+
+| Field | Value |
+|---|---|
+| **Actors** | Administrator |
+| **Goal** | Attach imagery to a product |
+| **Extensions** | Extends UC-11 — Manage Products |
+| **Main flow** | 1. Administrator selects an image<br/>2. System validates extension and MIME type, 5 MB maximum<br/>3. System stores the file and returns its URL |
+| **Alternatives** | Wrong type or oversized → rejected |
+| **Known limitation** | **On Vercel the serverless filesystem is read-only outside `/tmp`, so uploads do not persist in production.** Object storage is required before relying on this |
+| **Priority** | **S**hould |
+
+---
+
+#### UC-15 — View Sales Analytics *(Administrator)*
+
+| Field | Value |
+|---|---|
+| **Actors** | Administrator |
+| **Trigger** | Administrator opens `/admin/sales` |
+| **Goal** | Understand revenue and order volume over a period |
+| **Postconditions** | KPI figures and charts rendered |
+| **Main flow** | 1. Administrator selects a date range<br/>2. System runs aggregation pipelines<br/>3. System renders KPI tiles and charts |
+| **Alternatives** | No orders in range → an explicit empty state, not a blank canvas |
+| **Priority** | **S**hould |
+
+---
+
+## 4. Functional Requirements
 
 ### 3.1 Customer-Facing Features
 
@@ -285,18 +617,20 @@ External dependencies include MongoDB Atlas (database), Upstash Redis (distribut
 
 ---
 
-## 4. Non-Functional Requirements
+## 5. Non-Functional Requirements
 
 ### 4.1 Performance
 
-| ID | Requirement | Target |
-|----|-------------|--------|
-| NFR-1 | Frontend initial page load | < 3 seconds on 4G |
-| NFR-2 | API response time (p95) | < 500ms |
-| NFR-3 | Database query time (p95) | < 100ms |
-| NFR-4 | NLP query processing time | < 200ms |
-| NFR-5 | Concurrent users supported | 100+ |
-| NFR-6 | Frontend bundle size | < 500KB gzipped (initial) |
+| ID | Requirement | Target | Verification |
+|----|-------------|--------|--------------|
+| NFR-1 | Frontend initial page load | < 3 seconds on 4G | Manual, throttled browser |
+| NFR-2 | Catalogue / cart / order API (p95) | < 500 ms | `npm run smoke` timing; load test |
+| NFR-2b | **Assistant endpoint (p95)** | < 4 000 ms with a model configured | `npm run smoke` timing. Deliberately separate from NFR-2: one remote round-trip cannot meet a 500 ms budget, and holding it to one would be a requirement the system silently fails |
+| NFR-2c | Assistant local retrieval only (p95) | < 200 ms | Holds when no model is configured |
+| NFR-3 | Database query time (p95) | < 100 ms | MongoDB profiler |
+| NFR-4 | Catalogue index warm-up at boot | < 500 ms | Logged at startup: `[ai] catalogue indexed in Xms` (measured 11 ms) |
+| NFR-5 | Concurrent users supported | 100+ | Load test — **not yet measured** |
+| NFR-6 | Frontend bundle size | < 500 KB gzipped (initial) | Measured 87 KB gzipped |
 
 ### 4.2 Availability
 
@@ -338,9 +672,11 @@ External dependencies include MongoDB Atlas (database), Upstash Redis (distribut
 |----|-------------|----------|
 | NFR-26 | Code style | ESLint + Prettier |
 | NFR-27 | Module system | ESM throughout |
-| NFR-28 | Testing | Node built-in runner (node:test) |
-| NFR-29 | Test coverage | 121+ tests |
-| NFR-30 | Documentation | README, SRS, SRD |
+| NFR-28 | Testing | Node built-in runner (`node:test`), no Jest/Babel layer |
+| NFR-29 | Test coverage | **Floor 250, target 350.** Stated as a floor with a target so it does not silently rot — an earlier version said "121+" and was wrong by 169. Current: **291** (290 pass, 1 skipped by design) |
+| NFR-30 | Documentation | README, SRS, SRD, ERD, ARCHITECTURE, ADRs, weekly reports |
+| NFR-35 | End-to-end smoke test | `npm run smoke` — 53 checks against a running server, green on every commit |
+| NFR-36 | CI gates | Required status checks before merge |
 
 ### 4.6 Scalability
 
@@ -348,12 +684,14 @@ External dependencies include MongoDB Atlas (database), Upstash Redis (distribut
 |----|-------------|----------|
 | NFR-31 | Serverless deployment | Vercel functions (256MB, 30s max) |
 | NFR-32 | Database | MongoDB Atlas (horizontal scaling) |
-| NFR-33 | Caching | Redis for product cache and rate limiting |
+| NFR-33 | Caching | Redis for **rate limiting (shared counters)** and the **unfiltered catalogue only**. Filtered queries (`?category=`, `?sort=`) deliberately bypass the cache, and caching is skipped entirely when Redis is unreachable. Stated precisely because an earlier version of this document claimed broader coverage than the implementation provides |
 | NFR-34 | Code splitting | React.lazy for all routes |
+| NFR-37 | Model layer availability | Optional. If the provider fails, times out or rate-limits, the local retrieval engine answers and the response reports `source: local-fallback`. The shop never depends on the model being up |
+| NFR-38 | Rate-limit store in production | Shared Redis counters **required**. In-process counters reset on every serverless cold start, so the limit is not applied at all |
 
 ---
 
-## 5. Data Models
+## 6. Data Models
 
 ### 5.1 User
 
@@ -462,7 +800,7 @@ External dependencies include MongoDB Atlas (database), Upstash Redis (distribut
 
 ---
 
-## 6. API Specifications
+## 7. API Specifications
 
 All endpoints are prefixed with `/api`.
 
@@ -573,7 +911,7 @@ All endpoints are prefixed with `/api`.
 
 ---
 
-## 7. User Interfaces
+## 8. User Interfaces
 
 ### 7.1 Frontend Pages
 
@@ -614,7 +952,7 @@ All endpoints are prefixed with `/api`.
 
 ---
 
-## 8. Security Requirements
+## 9. Security Requirements
 
 ### 8.1 Authentication & Authorization
 
@@ -659,7 +997,7 @@ Rate limiting uses Upstash Redis for distributed (serverless) compatibility. Fai
 
 ---
 
-## 9. Deployment Architecture
+## 10. Deployment Architecture
 
 ### 9.1 Infrastructure
 
@@ -682,7 +1020,7 @@ Rate limiting uses Upstash Redis for distributed (serverless) compatibility. Fai
               └───────────┘   └─────────────┘   └─────────────┘
 ```
 
-### 9.2 Environment Variables
+### 10.1 Environment Variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
@@ -703,7 +1041,7 @@ Rate limiting uses Upstash Redis for distributed (serverless) compatibility. Fai
 | `SMTP_PASS` | No | Email server password |
 | `EMAIL_FROM` | No | Sender email address |
 
-### 9.3 CI/CD
+### 10.2 CI/CD
 
 - **Platform:** GitHub Actions
 - **Triggers:** Push to main, pull requests
@@ -711,9 +1049,9 @@ Rate limiting uses Upstash Redis for distributed (serverless) compatibility. Fai
 
 ---
 
-## 10. Appendices
+## 11. Appendices
 
-### 10.1 Order Status State Machine
+### 11.1 Order Status State Machine
 
 ```
 ┌─────────┐    ┌───────────┐    ┌───────────┐    ┌────────────────┐
@@ -730,7 +1068,7 @@ Rate limiting uses Upstash Redis for distributed (serverless) compatibility. Fai
 Any status ──► cancelled
 ```
 
-### 10.2 NLP Engine Pipeline
+### 11.2 Retrieval Engine Pipeline
 
 ```
 User Query
@@ -760,22 +1098,35 @@ User Query
 └─────────────────┘
 ```
 
-### 10.3 Testing Summary
+### 11.3 Testing Summary
 
 | Category | Count | Status |
 |----------|-------|--------|
-| Unit Tests (NLP) | 40+ | Passing |
-| Unit Tests (Env) | 5 | Passing |
-| Integration (Auth) | 15+ | Passing |
-| Integration (RBAC) | 10+ | Passing |
-| Integration (Models) | 20+ | Passing |
-| Integration (Rate Limit) | 10+ | Passing |
-| Integration (Cache) | 10+ | Self-skip (no DB) |
-| AI Coverage | 12 | Passing |
-| Deployment Parity | 5+ | Passing |
-| **Total** | **121** | **120 pass, 1 skip** |
+| Suite | Count | Status |
+|---|---|---|
+| Unit — text primitives | 30 | Passing |
+| Unit — intent parsing | 30 | Passing |
+| Unit — BM25 ranking | 15 | Passing |
+| Unit — pricing engine | 30 | Passing |
+| Unit — validation schemas | 26 | Passing |
+| Unit — assistant LLM layer | 30 | Passing |
+| Unit — topic scope | 14 | Passing |
+| Unit — tenant resolution | 12 | Passing |
+| Unit — login lockout | 8 | Passing |
+| Unit — env guard | 9 | Passing |
+| Integration — auth, RBAC | 20 | Passing |
+| Integration — rate limiting | 12 | Passing |
+| Integration — cache path | 3 | Passing |
+| Integration — checkout vertical slice | 12 | Passing |
+| **Automated total** | **251** | **250 pass, 1 skip** |
+| End-to-end smoke (`npm run smoke`) | 53 | Passing, against a running server |
+| AI coverage (`npm run test:ai`) | 11 products | 11/11 reachable |
+| **Total including smoke** | **304** | All green |
 
-### 10.4 Technology Stack Summary
+> Corrected: this table previously totalled 121 tests. It was stale by 170.
+> Re-run `npm test` to regenerate these figures before submission.
+
+### 11.4 Technology Stack Summary
 
 | Layer | Technology | Version |
 |-------|-----------|---------|

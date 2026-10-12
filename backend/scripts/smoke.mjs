@@ -432,15 +432,22 @@ record('coupon validation requires a session', couponNoAuth.status === 401, `HTT
 
 section('7. Authorisation')
 
-const adminNoAuth = await get('/api/admin/orders')
+/* The admin UI reaches orders through orderService, which calls `/api/orders`
+   with adminOnly - not an `/api/admin/orders` path. `/api/admin` carries only
+   the sales aggregation. Probing the wrong path returned 404 and looked like a
+   missing route, so both real paths are checked. */
+const adminNoAuth = await get('/api/orders')
 record('admin route rejects anonymous', adminNoAuth.status === 401, `HTTP ${adminNoAuth.status}`)
 
-const adminAsUser = await withCookie('/api/admin/orders')
+const adminAsUser = await withCookie('/api/orders')
 record(
   'admin route rejects a normal user',
   authLimited || adminAsUser.status === 403,
   authLimited ? 'skipped' : `HTTP ${adminAsUser.status} — expected 403`,
 )
+
+const salesNoAuth = await get('/api/admin/sales-analytics')
+record('sales analytics rejects anonymous', salesNoAuth.status === 401, `HTTP ${salesNoAuth.status}`)
 
 /* ═══ 8. Assistant ═══ */
 
@@ -492,9 +499,48 @@ record(
 const emptyChat = await post('/api/ai/chat', { message: '' })
 record('empty message rejected', emptyChat.status === 400, `HTTP ${emptyChat.status}`)
 
-/* ═══ 9. Security headers ═══ */
+/* ═══ 9. Admin demo path ═══ */
 
-section('9. Security posture')
+section('9. Admin panel (seeded account)')
+
+/* The demonstration signs in as the seeded admin. If that does not work the
+   demo fails on screen, so it is checked here rather than discovered live.
+   Absent credentials are a skip, not a failure — CI has no seed accounts. */
+const adminEmail = process.env.DEMO_ADMIN_EMAIL || 'admin@demo.local'
+const adminPassword = process.env.DEMO_ADMIN_PASSWORD || 'Admin#12345'
+
+const adminLogin = await post('/api/auth/login', { email: adminEmail, password: adminPassword })
+
+if (adminLogin.status === 200 && adminLogin.body?.user?.role === 'admin') {
+  record('seeded admin can sign in', true, adminEmail)
+  record('admin login grants the admin role', true, 'role=admin')
+
+  const adminCookie = (adminLogin.headers?.get?.('set-cookie') || '').split(';')[0]
+  const asAdmin = (p) => call(p, { headers: { cookie: adminCookie } })
+
+  for (const [label, path] of [
+    ['admin order list', '/api/orders'],
+    ['sales analytics', '/api/admin/sales-analytics'],
+    ['coupon management', '/api/coupons'],
+    ['product catalogue', '/api/products?limit=1'],
+  ]) {
+    const r = await asAdmin(path)
+    record(label, r.status === 200, `HTTP ${r.status}`)
+  }
+} else if (adminLogin.status === 429) {
+  skip('admin sign-in', 'auth limiter engaged')
+  skip('admin routes', 'auth limiter engaged')
+} else {
+  skip(
+    'admin sign-in',
+    `no seeded admin (${adminLogin.status}) — run: npm run seed`,
+  )
+  skip('admin routes', 'no seeded admin')
+}
+
+/* ═══ 10. Security posture ═══ */
+
+section('10. Security posture')
 
 const reset = await post('/api/auth/forgot-password', { email: 'nobody@example.com' })
 record(

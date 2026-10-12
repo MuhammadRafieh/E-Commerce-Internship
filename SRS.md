@@ -138,7 +138,7 @@ The system is a new, standalone e-commerce application. It replaces no existing 
 | Categories | CRUD for product categories with images |
 | Coupons | Percentage-based discounts with expiry dates |
 | Wishlist | Add/remove products to personal wishlist |
-| AI Integration | AI-powered product recommendations using Google Gemini |
+| AI Integration | Natural-language product discovery; optional hosted model rephrases locally-retrieved results (Groq) |
 
 ### 2.3 User Characteristics
 
@@ -154,7 +154,7 @@ The system is a new, standalone e-commerce application. It replaces no existing 
 - MongoDB is installed and running locally
 - Node.js v18+ is available
 - Stripe account with API keys for payment processing
-- Google Gemini API key for AI recommendations
+- `GROQ_API_KEY` (optional) - without it the local retrieval engine answers
 - Redis (optional) for caching — falls back gracefully
 
 **Dependencies:**
@@ -347,7 +347,7 @@ frontend/
 
 ### 4.11 AI-Powered Features
 
-**REQ-AI-1:** Product recommendations MAY be enhanced using Google Gemini AI.  
+**REQ-AI-1:** Product discovery SHALL work entirely from local retrieval. A hosted model MAY rephrase those results. It SHALL NOT determine which products exist - all returned product ids are validated against the database before display.  
 **REQ-AI-2:** The AI endpoint MUST accept product data and return recommendations.  
 **REQ-AI-3:** The AI service MUST handle errors gracefully (fall back to standard recommendations if unavailable).
 
@@ -453,7 +453,7 @@ The application MUST render in modern web browsers (Chrome, Firefox, Safari, Edg
 |---|---|---|
 | MongoDB | Native driver via Mongoose ODM | Data persistence |
 | Stripe | REST API via `stripe` npm package | Payment processing |
-| Google Gemini | REST API via `@google/generative-ai` | AI recommendations |
+| Groq (optional) | REST via `fetch`, no SDK | Rephrasing of retrieved results |
 | Redis (optional) | `ioredis` client | API response caching |
 | File System | `multer` middleware | Image uploads |
 
