@@ -28,6 +28,30 @@ async function seed() {
     await mongoose.connect(MONGO_URI)
     console.log(`Connected: ${mongoose.connection.host}`)
 
+    /* ─── Safety gate ───
+       This script truncates the products and categories collections before
+       inserting. That is appropriate for a demo database and destructive for
+       anything else, and it previously ran without asking — so seeding a
+       database that held real catalogue data silently erased it.
+
+       Two guards: never against production, and never over existing data
+       without an explicit --force. */
+    const force = process.argv.includes('--force') || process.env.SEED_FORCE === 'true'
+
+    if (process.env.NODE_ENV === 'production' && !force) {
+      console.error('\nRefusing to seed: NODE_ENV=production.')
+      console.error('A production catalogue must not be truncated by a demo seed.')
+      process.exit(1)
+    }
+
+    const existingProducts = await Product.countDocuments()
+    if (existingProducts > 0 && !force) {
+      console.error(`\nRefusing to seed: the catalogue already has ${existingProducts} products.`)
+      console.error('Seeding truncates it. Re-run with --force if that is what you want:')
+      console.error('  npm run seed -- --force\n')
+      process.exit(1)
+    }
+
     /* Seed products */
     const data = readFileSync(join(__dirname, 'seed.json'), 'utf-8')
     const products = JSON.parse(data)
