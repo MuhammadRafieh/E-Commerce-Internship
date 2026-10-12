@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>Project Proposal - ShopAI E-Commerce Platform</title>
+<style>
+@page { size: A4; margin: 2.54cm; }
+body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.6; color: #333; }
+h1 { color: #1a5276; font-size: 18pt; text-align: center; margin-bottom: 5px; }
+h2 { color: #2e86c1; font-size: 14pt; margin-top: 25px; border-bottom: 2px solid #aed6f1; padding-bottom: 5px; }
+h3 { color: #1a5276; font-size: 12pt; margin-top: 15px; }
+.subtitle { text-align: center; color: #666; font-size: 11pt; margin-bottom: 20px; }
+.header { text-align: center; margin-bottom: 30px; border-bottom: 3px solid #1a5276; padding-bottom: 15px; }
+.header p { margin: 3px 0; font-size: 11pt; }
+.project-box { width: 100%; border-collapse: collapse; margin: 20px 0; }
+.project-box td { border: 1px solid #999; padding: 10px 15px; font-size: 11pt; }
+.project-box .left { width: 30%; font-weight: bold; background-color: #f0f6fb; }
+.project-box .right { text-align: right; }
+.title-box { margin: 15px 0; }
+.title-box h2 { border: none; margin: 0; padding: 0; font-size: 16pt; color: #1a5276; }
+.title-box p { margin: 5px 0 0 0; font-size: 10pt; color: #666; }
+.section { margin-bottom: 20px; }
+.section-title { font-weight: bold; color: #1a5276; font-size: 12pt; margin-bottom: 8px; }
+.bullet { margin-left: 20px; margin-bottom: 5px; }
+.stack-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.stack-table th { background-color: #1a5276; color: white; padding: 8px 12px; text-align: left; border: 1px solid #1a5276; font-size: 10pt; }
+.stack-table td { padding: 8px 12px; border: 1px solid #ccc; font-size: 10pt; vertical-align: top; }
+.stack-table tr:nth-child(even) { background-color: #f0f6fb; }
+.roadmap-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.roadmap-table th { background-color: #1a5276; color: white; padding: 8px 12px; text-align: left; border: 1px solid #1a5276; font-size: 10pt; }
+.roadmap-table td { padding: 8px 12px; border: 1px solid #ccc; font-size: 10pt; vertical-align: top; }
+.roadmap-table tr:nth-child(even) { background-color: #f0f6fb; }
+.compare-table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+.compare-table th { background-color: #1a5276; color: white; padding: 8px 12px; text-align: left; border: 1px solid #1a5276; font-size: 10pt; }
+.compare-table td { padding: 8px 12px; border: 1px solid #ccc; font-size: 10pt; }
+.compare-table tr:nth-child(even) { background-color: #f0f6fb; }
+</style>
+</head>
+<body>
+
+<div class="header">
+<h1>Punjab Tianjin University of Technology</h1>
+<p><strong>Department :</strong> Department of software engineering technology</p>
+<p><strong>Subject :</strong> Project 1 (Lab)</p>
+<p><strong>Professor :</strong> Dr, Zaigham Mushtaq</p>
+</div>
+
+<table class="project-box">
+<tr>
+<td class="left">PROJECT #001</td>
+<td class="right">Category: 1. AI Copilots & Autonomous Agents</td>
+</tr>
+</table>
+
+<div class="title-box">
+<h2>ShopAI — Intelligent E-Commerce Platform with Local NLP Shopping Assistant</h2>
+<p><strong>TARGET SUB-FIELD / SPECIALIZATION:</strong> E-Commerce / AI-Powered Developer Tools</p>
+</div>
+
+<div class="section">
+<div class="section-title">01 │ THE CORE PROBLEM STATEMENT</div>
+<ul>
+<li class="bullet">Small businesses and local retailers in Pakistan lack affordable, intelligent e-commerce solutions that can compete with global platforms like Amazon and Daraz.</li>
+<li class="bullet">Customers struggle to find relevant products through traditional filter-based search, especially when they don't know exact product names or categories.</li>
+<li class="bullet">Existing AI shopping assistants rely on expensive external APIs (OpenAI, Claude), making them cost-prohibitive for small businesses.</li>
+<li class="bullet">There is no e-commerce platform that combines full-featured online shopping with a <strong>free, local, hallucination-free</strong> AI shopping assistant that works entirely offline.</li>
+</ul>
+</div>
+
+<div class="section">
+<div class="section-title">02 │ PROPOSED SOLUTION ARCHITECTURE & CAPABILITIES</div>
+<ul>
+<li class="bullet">A full-stack e-commerce platform with a <strong>100% local NLP-based AI shopping assistant</strong> that understands natural language queries (categories, price ranges, attributes, typos) without any external API calls.</li>
+<li class="bullet">Customer-facing storefront with product browsing, cart, wishlist, order tracking, and dual payment integration (Stripe + JazzCash).</li>
+<li class="bullet">Admin panel with product/order/category/coupon management and real-time sales analytics dashboard.</li>
+<li class="bullet">AI engine uses <strong>BM25 ranking with field weighting</strong> and <strong>fuzzy matching</strong> for typo correction — every response is grounded in the actual database (zero hallucination).</li>
+<li class="bullet">JWT-based authentication with HttpOnly cookies, role-based access control, and serverless-ready architecture.</li>
+</ul>
+</div>
+
+<div class="section">
+<div class="section-title">03 │ 5TH-SEMESTER TECHNICAL STACK ARCHITECTURE</div>
+<table class="stack-table">
+<tr>
+<th style="width:30%">STACK LAYERS (FE, BE, DB, Cloud)</th>
+<th>React 18, Vite 5, TailwindCSS 3, Framer Motion 12, React Router 6, Recharts 3, Axios</th>
+</tr>
+<tr>
+<td></td>
+<td>Node.js 18+, Express 4, Mongoose 8 (ESM), JWT + bcryptjs</td>
+</tr>
+<tr>
+<td></td>
+<td>MongoDB Atlas, Upstash Redis (rate limiting + cache)</td>
+</tr>
+<tr>
+<td></td>
+<td>Stripe API, JazzCash API, Nodemailer (SMTP), Vercel (serverless deployment), Docker</td>
+</tr>
+</table>
+</div>
+
+<div class="section">
+<div class="section-title">04 │ 4-MONTH IMPLEMENTATION MILESTONE ROADMAP</div>
+<table class="roadmap-table">
+<tr>
+<th style="width:20%">TIMELINE</th>
+<th>KEY DELIVERABLES & TECHNICAL MILESTONES</th>
+</tr>
+<tr>
+<td><strong>Month 1</strong></td>
+<td>Backend API development — Auth (JWT + bcrypt), Product/Category CRUD, Cart system, MongoDB schema design, seed data</td>
+</tr>
+<tr>
+<td><strong>Month 2</strong></td>
+<td>Frontend storefront — Home page, Product Listing/Detail pages, Cart, Checkout flow, React Context state management, TailwindCSS UI</td>
+</tr>
+<tr>
+<td><strong>Month 3</strong></td>
+<td>AI Shopping Assistant — NLP engine (intent parsing, BM25 ranking, fuzzy matching), Admin panel (product/order/category/coupon management), Sales analytics dashboard</td>
+</tr>
+<tr>
+<td><strong>Month 4</strong></td>
+<td>Payment integration (Stripe + JazzCash), Security hardening (rate limiting, input validation, CORS), Testing (121+ tests), Vercel deployment & beta launch</td>
+</tr>
+</table>
+</div>
+
+<div class="section">
+<div class="section-title">Key Differentiators</div>
+<table class="compare-table">
+<tr>
+<th style="width:25%">Feature</th>
+<th style="width:37%">ShopAI</th>
+<th style="width:38%">Traditional E-Commerce</th>
+</tr>
+<tr>
+<td><strong>AI Assistant</strong></td>
+<td>100% local, free, no API costs</td>
+<td>External AI API (expensive)</td>
+</tr>
+<tr>
+<td><strong>Hallucination</strong></td>
+<td>Impossible (database-grounded)</td>
+<td>Possible (LLM-generated)</td>
+</tr>
+<tr>
+<td><strong>Payments</strong></td>
+<td>Stripe + JazzCash (local + international)</td>
+<td>Usually single gateway</td>
+</tr>
+<tr>
+<td><strong>Deployment</strong></td>
+<td>Serverless-ready (Vercel)</td>
+<td>Traditional hosting</td>
+</tr>
+<tr>
+<td><strong>Search</strong></td>
+<td>Natural language + typo correction</td>
+<td>Basic keyword search</td>
+</tr>
+</table>
+</div>
+
+</body>
+</html>

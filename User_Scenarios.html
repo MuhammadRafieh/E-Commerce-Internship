@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>E-Commerce Platform - User Scenarios</title>
+<style>
+@page { size: A4; margin: 2.54cm; }
+body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.6; color: #333; }
+h1 { color: #1a5276; font-size: 22pt; text-align: center; border-bottom: 3px solid #1a5276; padding-bottom: 10px; margin-bottom: 5px; }
+h2 { color: #2e86c1; font-size: 16pt; margin-top: 30px; border-bottom: 1px solid #aed6f1; padding-bottom: 5px; }
+h3 { color: #1a5276; font-size: 13pt; margin-top: 20px; }
+.subtitle { text-align: center; color: #666; font-size: 12pt; margin-bottom: 30px; }
+.scenario { margin-bottom: 25px; page-break-inside: avoid; }
+.actor { color: #8e44ad; font-weight: bold; }
+.precondition { color: #666; font-style: italic; margin: 5px 0 10px 0; }
+.steps { margin-left: 20px; }
+.steps li { margin-bottom: 3px; }
+.summary-table { width: 100%; border-collapse: collapse; margin-top: 30px; }
+.summary-table th { background-color: #1a5276; color: white; padding: 8px; text-align: left; border: 1px solid #1a5276; }
+.summary-table td { padding: 8px; border: 1px solid #ccc; }
+.summary-table tr:nth-child(even) { background-color: #eaf2f8; }
+.header-info { text-align: center; margin-bottom: 20px; }
+.header-info p { margin: 2px 0; color: #555; }
+</style>
+</head>
+<body>
+
+<h1>E-Commerce Platform</h1>
+<p class="subtitle">User Scenarios Document</p>
+
+<div class="header-info">
+<p><strong>Version:</strong> 1.0</p>
+<p><strong>Date:</strong> September 29, 2026</p>
+<p><strong>Author:</strong> Muhammad Rafieh</p>
+<p><strong>Total Scenarios:</strong> 15</p>
+</div>
+
+<h2>Scenario 1: Guest Browses and Buys Without Registering</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Guest</p>
+<p class="precondition">Precondition: User visits the site without an account</p>
+<ol class="steps">
+<li>User lands on the home page and sees the hero banner and category grid</li>
+<li>User clicks "Shop Now" and is taken to the Product Listing Page</li>
+<li>User filters by category "Shoes" and sorts by "Price: Low to High"</li>
+<li>User clicks on a sneaker product to view the Product Detail Page</li>
+<li>User selects quantity "2" and clicks "Add to Cart"</li>
+<li>A toast notification confirms the item was added</li>
+<li>User clicks the cart icon, reviews items, and clicks "Proceed to Checkout"</li>
+<li>User fills in shipping details (name, phone, address, city, postal code)</li>
+<li>User selects "Stripe" as payment method and clicks "Pay Now"</li>
+<li>User is redirected to Stripe Checkout, enters card details, and completes payment</li>
+<li>User is redirected back to the order confirmation page with order ID</li>
+<li>User can track the order status on the Order Tracking page</li>
+</ol>
+</div>
+
+<h2>Scenario 2: Customer Registers and Manages Profile</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Guest → Customer</p>
+<p class="precondition">Precondition: User does not have an account</p>
+<ol class="steps">
+<li>User clicks "Register" in the navigation bar</li>
+<li>User fills in name, email, and password (min 6 characters)</li>
+<li>User submits the form — server validates email uniqueness</li>
+<li>Account is created, JWT is set as an HttpOnly cookie</li>
+<li>User is redirected to the home page with a "Welcome" toast</li>
+<li>User clicks "Profile" in the navigation</li>
+<li>User views their name, email, and order history</li>
+<li>User clicks "Edit Profile", updates their name, and saves</li>
+<li>User clicks "Change Password", enters current and new password</li>
+<li>Password is updated, tokenVersion is incremented, all other sessions are invalidated</li>
+</ol>
+</div>
+
+<h2>Scenario 3: Customer Resets Forgotten Password</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Customer</p>
+<p class="precondition">Precondition: User has an account but forgot their password</p>
+<ol class="steps">
+<li>User clicks "Forgot Password" on the login page</li>
+<li>User enters their email address and submits</li>
+<li>System returns a generic message: "If an account exists, a reset link has been sent"</li>
+<li>Server generates a SHA-256 hashed token with 1-hour expiry</li>
+<li>Email Service sends a reset link to the user's email</li>
+<li>User clicks the link in the email</li>
+<li>User is taken to the Reset Password page with the token in the URL</li>
+<li>User enters a new password and confirms it</li>
+<li>Server validates the token (not expired, not used), hashes the new password</li>
+<li>Token is invalidated (single-use), user is redirected to login with a success toast</li>
+</ol>
+</div>
+
+<h2>Scenario 4: Customer Uses AI Shopping Assistant</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Guest/Customer</p>
+<p class="precondition">Precondition: User is on any page with the AI chat widget</p>
+<ol class="steps">
+<li>User clicks the AI assistant floating button</li>
+<li>Chat window opens with a welcome message</li>
+<li>User types: "Show me running shoes under 5000"</li>
+<li>NLP engine extracts intent (browse_products) and entities (category: shoes, max_price: 5000)</li>
+<li>Engine filters products by category "Shoes" and price <= 5000</li>
+<li>BM25 ranks results with field weighting (name > category > tags > description)</li>
+<li>Engine returns top 5 matching products with images, prices, and "Add to Cart" buttons</li>
+<li>User clicks a product to view its detail page</li>
+<li>User types: "What's the cheapest laptop?"</li>
+<li>Engine sorts by price ascending and returns the cheapest laptop in stock</li>
+</ol>
+</div>
+
+<h2>Scenario 5: Customer Tracks an Order</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Customer</p>
+<p class="precondition">Precondition: User has a confirmed order</p>
+<ol class="steps">
+<li>User logs in and navigates to "My Orders"</li>
+<li>User sees a list of orders with status badges</li>
+<li>User clicks on a recent order to view details</li>
+<li>Order Detail page shows a visual step tracker:
+  <ol type="a">
+    <li>Ordered (completed)</li>
+    <li>Confirmed (completed)</li>
+    <li>Dispatched (current)</li>
+    <li>Arrived at City (pending)</li>
+    <li>Assigned to Rider (pending)</li>
+    <li>Delivered (pending)</li>
+  </ol>
+</li>
+<li>User sees order items, quantities, prices, and shipping address</li>
+<li>User sees status history with timestamps</li>
+<li>User refreshes the page — status has updated to "Arrived at City"</li>
+</ol>
+</div>
+
+<h2>Scenario 6: Administrator Adds a New Product</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Administrator</p>
+<p class="precondition">Precondition: Admin is logged in</p>
+<ol class="steps">
+<li>Admin navigates to /admin/products</li>
+<li>Admin clicks "Add Product" button</li>
+<li>Admin fills in product details:
+  <ul>
+    <li>Name: "Wireless Bluetooth Earbuds"</li>
+    <li>Price: 3500</li>
+    <li>Original Price: 5000 (for discount display)</li>
+    <li>Category: Electronics</li>
+    <li>Stock: 50</li>
+    <li>Description: "High-quality sound with noise cancellation"</li>
+    <li>Tags: ["wireless", "bluetooth", "earbuds", "audio"]</li>
+  </ul>
+</li>
+<li>Admin clicks "Upload Images" and selects 3 product images</li>
+<li>Images are validated (type + size) and uploaded</li>
+<li>Admin clicks "Create Product"</li>
+<li>Product appears in the admin product list and on the storefront</li>
+<li>Product is immediately searchable and filterable</li>
+</ol>
+</div>
+
+<h2>Scenario 7: Administrator Processes an Order</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Administrator</p>
+<p class="precondition">Precondition: A customer has placed an order</p>
+<ol class="steps">
+<li>Admin navigates to /admin/orders</li>
+<li>Admin sees a new order with status "pending"</li>
+<li>Admin clicks the order to view details (items, customer, shipping address)</li>
+<li>Admin verifies the order and clicks "Confirm Order"</li>
+<li>System deducts stock quantities for each product in the order</li>
+<li>Order status changes to "confirmed" with a timestamp in statusHistory</li>
+<li>Admin later updates status to "dispatched"</li>
+<li>Admin updates status to "arrived_at_city"</li>
+<li>Admin updates status to "assigned_to_rider"</li>
+<li>Admin updates status to "delivered" — customer sees real-time tracking updates</li>
+</ol>
+</div>
+
+<h2>Scenario 8: Administrator Creates a Coupon</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Administrator</p>
+<p class="precondition">Precondition: Admin is logged in</p>
+<ol class="steps">
+<li>Admin navigates to /admin/coupons</li>
+<li>Admin clicks "Create Coupon"</li>
+<li>Admin fills in:
+  <ul>
+    <li>Code: "SUMMER25"</li>
+    <li>Discount Type: Percentage</li>
+    <li>Discount Amount: 25</li>
+    <li>Min Order Value: 2000</li>
+    <li>Max Uses: 100</li>
+    <li>Expiry Date: 2026-08-31</li>
+  </ul>
+</li>
+<li>Admin clicks "Save"</li>
+<li>Coupon appears in the admin coupon list</li>
+<li>Customer applies "SUMMER25" at checkout on a 5000 PKR cart</li>
+<li>System validates: cart total >= 2000, coupon not expired, uses < 100, is active</li>
+<li>Discount of 1250 PKR (25%) is applied, new total: 3750 PKR</li>
+</ol>
+</div>
+
+<h2>Scenario 9: Customer Applies a Coupon at Checkout</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Customer</p>
+<p class="precondition">Precondition: Customer has items in cart and a valid coupon code</p>
+<ol class="steps">
+<li>Customer navigates to the Cart page</li>
+<li>Customer sees subtotal of 5000 PKR</li>
+<li>Customer enters coupon code "SUMMER25" in the coupon field</li>
+<li>Customer clicks "Apply"</li>
+<li>System validates the coupon (min order, expiry, usage limit, active status)</li>
+<li>Coupon is applied — discount of 1250 PKR is shown</li>
+<li>New total updates to 3750 PKR</li>
+<li>Customer proceeds to checkout and pays the discounted amount</li>
+</ol>
+</div>
+
+<h2>Scenario 10: Administrator Views Sales Analytics</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Administrator</p>
+<p class="precondition">Precondition: Admin is logged in, orders exist in the system</p>
+<ol class="steps">
+<li>Admin navigates to /admin (Dashboard)</li>
+<li>Admin sees 4 KPI cards:
+  <ul>
+    <li>Total Revenue: 250,000 PKR (+15% vs last month)</li>
+    <li>Total Orders: 45 (+8% vs last month)</li>
+    <li>Average Order Value: 5,555 PKR (+6% vs last month)</li>
+    <li>Items Sold: 120 (+12% vs last month)</li>
+  </ul>
+</li>
+<li>Admin sees a revenue trend AreaChart showing daily revenue over the last 30 days</li>
+<li>Admin sees a category PieChart showing sales distribution (Shoes 40%, Electronics 30%, Clothing 20%, Other 10%)</li>
+<li>Admin sees a Top 5 Products leaderboard</li>
+<li>Admin sees a Recent Orders table with the latest 10 orders</li>
+</ol>
+</div>
+
+<h2>Scenario 11: Customer Adds Items to Wishlist</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Customer</p>
+<p class="precondition">Precondition: User is logged in</p>
+<ol class="steps">
+<li>User browses the shop page</li>
+<li>User hovers over a product card and clicks the heart icon</li>
+<li>Product is added to wishlist (localStorage)</li>
+<li>Heart icon fills with color to indicate it's saved</li>
+<li>User clicks another product's heart icon to add it too</li>
+<li>User navigates to the Wishlist page</li>
+<li>User sees both saved products with images, names, and prices</li>
+<li>User clicks "Add to Cart" on one wishlist item</li>
+<li>Item is added to the cart, user can proceed to checkout</li>
+</ol>
+</div>
+
+<h2>Scenario 12: Guest Checks Out with JazzCash</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Guest</p>
+<p class="precondition">Precondition: User has items in cart, no account</p>
+<ol class="steps">
+<li>User has 3 items in cart totaling 8,500 PKR</li>
+<li>User clicks "Proceed to Checkout"</li>
+<li>User fills in shipping details and guest email</li>
+<li>User selects "JazzCash" as payment method</li>
+<li>User clicks "Pay with JazzCash"</li>
+<li>System initiates JazzCash payment request with merchant credentials</li>
+<li>User is redirected to JazzCash payment page</li>
+<li>User completes payment via JazzCash wallet or account</li>
+<li>JazzCash sends a callback to the backend with payment status</li>
+<li>Backend verifies the payment, marks order as paid</li>
+<li>User is redirected to order confirmation page</li>
+</ol>
+</div>
+
+<h2>Scenario 13: Administrator Manages Categories</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Administrator</p>
+<p class="precondition">Precondition: Admin is logged in</p>
+<ol class="steps">
+<li>Admin navigates to /admin/categories</li>
+<li>Admin sees a list of existing categories (Shoes, Electronics, Clothing, etc.)</li>
+<li>Admin clicks "Add Category"</li>
+<li>Admin enters name: "Accessories", slug: "accessories"</li>
+<li>Admin uploads a category image</li>
+<li>Admin clicks "Save" — category appears in the list</li>
+<li>Admin clicks "Edit" on the "Electronics" category</li>
+<li>Admin updates the image and saves</li>
+<li>Admin clicks "Delete" on an unused category</li>
+<li>System checks if any products use the category — if not, it's deleted</li>
+</ol>
+</div>
+
+<h2>Scenario 14: Customer Logs In and Cart Syncs</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Customer</p>
+<p class="precondition">Precondition: User has items in localStorage cart, then logs in</p>
+<ol class="steps">
+<li>User adds 2 items to cart as a guest (stored in localStorage)</li>
+<li>User clicks "Login" and enters credentials</li>
+<li>Server validates credentials, returns JWT</li>
+<li>Frontend detects login and syncs localStorage cart to the database</li>
+<li>Cart items are saved to the Cart model in MongoDB</li>
+<li>User refreshes the page — cart still shows the same items (from database)</li>
+<li>User adds another item — it's saved to the database cart</li>
+<li>User logs out — cart persists in the database for next login</li>
+</ol>
+</div>
+
+<h2>Scenario 15: AI Assistant Corrects Typos</h2>
+<div class="scenario">
+<p><span class="actor">Actor:</span> Guest/Customer</p>
+<p class="precondition">Precondition: User is interacting with the AI assistant</p>
+<ol class="steps">
+<li>User types: "show me snikers under 3000" (typo: "snikers")</li>
+<li>NLP engine extracts intent (browse_products) and entities (max_price: 3000)</li>
+<li>Engine tries to match "snikers" against catalogue vocabulary</li>
+<li>Fuzzy matching finds "sneakers" as the closest match (edit distance: 2)</li>
+<li>Engine corrects the query to "sneakers"</li>
+<li>Engine filters products by category "Shoes" and price <= 3000</li>
+<li>BM25 ranks results and returns top matches</li>
+<li>Response shows: "Did you mean 'sneakers'? Here are the results:"</li>
+<li>User sees relevant products and clicks one to view details</li>
+</ol>
+</div>
+
+<h2>Summary Table</h2>
+<table class="summary-table">
+<tr>
+<th style="width:5%">#</th>
+<th style="width:35%">Scenario</th>
+<th style="width:20%">Actor</th>
+<th style="width:40%">Key Feature</th>
+</tr>
+<tr><td>1</td><td>Guest browses and buys</td><td>Guest</td><td>Browse, Cart, Checkout, Stripe</td></tr>
+<tr><td>2</td><td>Register and manage profile</td><td>Guest → Customer</td><td>Auth, Profile</td></tr>
+<tr><td>3</td><td>Reset forgotten password</td><td>Customer</td><td>Password Reset, Email</td></tr>
+<tr><td>4</td><td>AI shopping assistant</td><td>Guest/Customer</td><td>NLP, BM25, Search</td></tr>
+<tr><td>5</td><td>Track an order</td><td>Customer</td><td>Order Tracking</td></tr>
+<tr><td>6</td><td>Add new product</td><td>Admin</td><td>Product CRUD, Upload</td></tr>
+<tr><td>7</td><td>Process an order</td><td>Admin</td><td>Order Management, Stock</td></tr>
+<tr><td>8</td><td>Create a coupon</td><td>Admin</td><td>Coupon CRUD</td></tr>
+<tr><td>9</td><td>Apply coupon at checkout</td><td>Customer</td><td>Coupon Validation</td></tr>
+<tr><td>10</td><td>View sales analytics</td><td>Admin</td><td>Dashboard, Charts</td></tr>
+<tr><td>11</td><td>Add to wishlist</td><td>Customer</td><td>Wishlist</td></tr>
+<tr><td>12</td><td>JazzCash checkout</td><td>Guest</td><td>JazzCash Payment</td></tr>
+<tr><td>13</td><td>Manage categories</td><td>Admin</td><td>Category CRUD</td></tr>
+<tr><td>14</td><td>Cart sync on login</td><td>Customer</td><td>Cart Persistence</td></tr>
+<tr><td>15</td><td>AI typo correction</td><td>Guest/Customer</td><td>Fuzzy Matching</td></tr>
+</table>
+
+</body>
+</html>
