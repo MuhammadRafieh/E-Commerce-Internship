@@ -22,8 +22,7 @@ import aiRoutes from './routes/aiRoutes.js'
 import couponRoutes from './routes/couponRoutes.js'
 import adminRoutes from './routes/adminRoutes.js'
 import healthRoutes from './routes/healthRoutes.js'
-import Order from './models/Order.js'
-import Product from './models/Product.js'
+import { updateOrder } from './repositories/orders.js'
 import { warmIndex } from './utils/nlp/engine.js'
 
 dotenv.config()
@@ -48,13 +47,8 @@ if (stripe) {
       const session = event.data.object
       const orderId = session.metadata?.orderId
       if (orderId) {
-        const order = await Order.findById(orderId)
-        if (order) {
-          order.isPaid = true
-          order.paidAt = new Date()
-          /* Stock is deducted when admin confirms the order */
-          await order.save()
-        }
+        /* Stock is deducted when admin confirms the order */
+        await updateOrder(orderId, { isPaid: true, paidAt: new Date() })
       }
     }
 

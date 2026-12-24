@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
-import User from '../models/User.js'
+import { findAuthAccount } from '../repositories/users.js'
 
 export const protect = async (req, res, next) => {
   const token = req.cookies?.token || req.headers.authorization?.startsWith('Bearer ') && req.headers.authorization.split(' ')[1]
@@ -27,7 +27,7 @@ export const protect = async (req, res, next) => {
      queried for tokenVersion, so role costs nothing extra. */
   let account
   try {
-    account = await User.findById(decoded.id).select('tokenVersion role').lean()
+    account = await findAuthAccount(decoded.id)
     if (!account || account.tokenVersion !== (decoded.ver ?? 0)) {
       return res.status(401).json({ message: 'Session expired — please sign in again' })
     }
@@ -35,7 +35,7 @@ export const protect = async (req, res, next) => {
     return res.status(401).json({ message: 'Not authorized' })
   }
 
-  req.user = { id: account._id.toString(), role: account.role }
+  req.user = { id: account.id, role: account.role }
   next()
 }
 

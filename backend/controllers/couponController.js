@@ -1,18 +1,24 @@
-import Coupon from '../models/Coupon.js'
+import {
+  listCoupons,
+  findCouponById,
+  findCouponByCode,
+  createCoupon as insertCoupon,
+  updateCoupon as updateCouponRow,
+  deleteCoupon as deleteCouponRow,
+  incrementCouponUsageByCode,
+} from '../repositories/coupons.js'
 import { applyCoupon as evaluateCoupon, money } from '../utils/pricing.js'
 
 /**
  * Coupon rules live in `utils/pricing.js`. This function only fetches the row
- * and delegates — the arithmetic used to be duplicated here, which is how a
- * rule can pass its own tests and still disagree with the one applied at
- * checkout.
+ * and delegates — the arithmetic must have a single owner.
  */
 async function validateCouponCode(code, orderTotal) {
   if (!code || orderTotal == null) {
     return { valid: false, discount: 0, finalTotal: orderTotal, coupon: null, message: 'Coupon code and order total are required' }
   }
 
-  const coupon = await Coupon.findOne({ code: String(code).toUpperCase(), isActive: true })
+  const coupon = await findCouponByCode(code, { activeOnly: true })
   const result = evaluateCoupon(coupon, orderTotal)
 
   return {
@@ -57,7 +63,7 @@ export const applyCoupon = async (req, res) => {
     return res.status(400).json({ valid: false, message: result.message })
   }
 
-  await Coupon.findOneAndUpdate({ code: code.toUpperCase() }, { $inc: { usedCount: 1 } })
+  await incrementCouponUsageByCode(code)
 
   res.json({
     valid: true,
@@ -73,26 +79,20 @@ export const applyCoupon = async (req, res) => {
  *  ADMIN CRUD
  * ================================================================ */
 
-/**
- * GET /api/coupons — list all coupons
- */
+/** GET /api/coupons — list all coupons */
 export const getAllCoupons = async (req, res) => {
-  const coupons = await Coupon.find().sort({ createdAt: -1 })
+  const coupons = await listCoupons()
   res.json(coupons)
 }
 
-/**
- * GET /api/coupons/:id — get single coupon
- */
+/** GET /api/coupons/:id — get single coupon */
 export const getCouponById = async (req, res) => {
-  const coupon = await Coupon.findById(req.params.id)
+  const coupon = await findCouponById(req.params.id)
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' })
   res.json(coupon)
 }
 
-/**
- * POST /api/coupons — create a new coupon
- */
+/** POST /api/coupons — create a new coupon */
 export const createCoupon = async (req, res) => {
   const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.validated
 
@@ -108,12 +108,12 @@ export const createCoupon = async (req, res) => {
     return res.status(400).json({ message: 'Discount amount must be positive' })
   }
 
-  const existing = await Coupon.findOne({ code: code.toUpperCase() })
+  const existing = await findCouponByCode(code)
   if (existing) {
     return res.status(409).json({ message: 'A coupon with this code already exists' })
   }
 
-  const coupon = await Coupon.create({
+  const coupon = await insertCoupon({
     code,
     discountType,
     discountAmount,
@@ -126,56 +126,49 @@ export const createCoupon = async (req, res) => {
   res.status(201).json(coupon)
 }
 
-/**
- * PUT /api/coupons/:id — update a coupon
- */
+/** PUT /api/coupons/:id — update a coupon */
 export const updateCoupon = async (req, res) => {
   const { code, discountType, discountAmount, minOrderValue, maxUses, expiresAt, isActive } = req.validated
 
-  const coupon = await Coupon.findById(req.params.id)
+  const coupon = await findCouponById(req.params.id)
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' })
 
   if (code && code.toUpperCase() !== coupon.code) {
-    const existing = await Coupon.findOne({ code: code.toUpperCase() })
+    const existing = await findCouponByCode(code)
     if (existing) return res.status(409).json({ message: 'A coupon with this code already exists' })
   }
 
-  if (code) coupon.code = code.toUpperCase()
-  if (discountType) {
-    if (!['percentage', 'flat'].includes(discountType)) {
-      return res.status(400).json({ message: 'discountType must be "percentage" or "flat"' })
-    }
-    coupon.discountType = discountType
+  if (discountType && !['percentage', 'flat'].includes(discountType)) {
+    return res.status(400).json({ message: 'discountType must be "percentage" or "flat"' })
   }
-  if (discountAmount != null) coupon.discountAmount = discountAmount
-  if (minOrderValue != null) coupon.minOrderValue = minOrderValue
-  if (maxUses !== undefined) coupon.maxUses = maxUses
-  if (expiresAt !== undefined) coupon.expiresAt = expiresAt
-  if (isActive !== undefined) coupon.isActive = isActive
 
-  await coupon.save()
-  res.json(coupon)
+  const patch = {}
+  if (code !== undefined) patch.code = code
+  if (discountType !== undefined) patch.discountType = discountType
+  if (discountAmount !== undefined) patch.discountAmount = discountAmount
+  if (minOrderValue !== undefined) patch.minOrderValue = minOrderValue
+  if (maxUses !== undefined) patch.maxUses = maxUses
+  if (expiresAt !== undefined) patch.expiresAt = expiresAt
+  if (isActive !== undefined) patch.isActive = isActive
+
+  const updated = await updateCouponRow(coupon._id, patch)
+  res.json(updated)
 }
 
-/**
- * PATCH /api/coupons/:id/toggle — toggle isActive
- */
+/** PATCH /api/coupons/:id/toggle — toggle isActive */
 export const toggleCoupon = async (req, res) => {
-  const coupon = await Coupon.findById(req.params.id)
+  const coupon = await findCouponById(req.params.id)
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' })
 
-  coupon.isActive = !coupon.isActive
-  await coupon.save()
-  res.json(coupon)
+  const updated = await updateCouponRow(coupon._id, { isActive: !coupon.isActive })
+  res.json(updated)
 }
 
-/**
- * DELETE /api/coupons/:id — delete a coupon
- */
+/** DELETE /api/coupons/:id — delete a coupon */
 export const deleteCoupon = async (req, res) => {
-  const coupon = await Coupon.findById(req.params.id)
+  const coupon = await findCouponById(req.params.id)
   if (!coupon) return res.status(404).json({ message: 'Coupon not found' })
 
-  await coupon.deleteOne()
+  await deleteCouponRow(coupon._id)
   res.json({ message: 'Coupon deleted' })
 }

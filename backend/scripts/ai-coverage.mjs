@@ -2,8 +2,8 @@
    Run: npm run test:ai
    Reports any product with no plausible query that reaches it. */
 import { answer } from '../utils/nlp/engine.js'
-import Product from '../models/Product.js'
-import mongoose from 'mongoose'
+import { connectDB, closeDB } from '../config/db.js'
+import { listAllProducts } from '../repositories/products.js'
 import dotenv from 'dotenv'
 
 dotenv.config()
@@ -28,8 +28,8 @@ const PROBES = {
   'Wireless Noise-Cancelling Headphones': ['wireless headphones', 'noise cancelling headphones', 'headphones under 500'],
 }
 
-await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/ecommerce')
-const products = await Product.find({}).lean()
+await connectDB()
+const products = await listAllProducts()
 
 let reachable = 0
 const unreachable = []
@@ -43,7 +43,7 @@ for (const p of products) {
 
   for (const q of probes) {
     const { products: found } = await answer(q)
-    if (found.some((x) => x.id === String(p._id))) hits.push(q)
+    if (found.some((x) => x.id === p.id)) hits.push(q)
   }
 
   if (hits.length) {
@@ -63,4 +63,4 @@ if (unreachable.length) {
   process.exitCode = 1
 }
 
-await mongoose.disconnect()
+await closeDB()

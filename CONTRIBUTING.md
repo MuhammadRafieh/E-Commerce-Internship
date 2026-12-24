@@ -9,12 +9,15 @@ rules are the ones CI enforces.
 
 ```bash
 npm run install:all
-cp .env.example backend/.env      # then fill in MONGO_URI and JWT_SECRET
+cp .env.example backend/.env      # then fill in DATABASE_URL and JWT_SECRET
 npm run dev                        # backend :5000 + frontend :5173
 ```
 
-MongoDB must be reachable. Everything else degrades gracefully; the database
-does not.
+PostgreSQL must be reachable. Everything else degrades gracefully; the
+database does not. For local development without a Postgres server, set
+`DATABASE_URL=pglite://./.pgdata` in `backend/.env` (persistent in-process
+Postgres) and run `npm run seed --prefix backend` once. Production uses a Neon
+connection string — see [`docs/NEON_SETUP.md`](docs/NEON_SETUP.md).
 
 ---
 

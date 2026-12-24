@@ -21,16 +21,16 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
-import { connectTestDb, disconnectTestDb } from '../helpers/db.js'
+import { connectTestDb, disconnectTestDb, clearCollection } from '../helpers/db.js'
 
 /* Module-load connection, not `before()`: the `skip` option is evaluated when
    each test is declared, which happens before any hook runs. */
 const ready = await connectTestDb('ecommerce_cache_test')
-const SKIP = ready ? false : 'MongoDB not available'
+const SKIP = ready ? false : 'PostgreSQL (PGlite) not available'
 
 let server
 let origin
-let Product
+let createProduct
 let invalidateProductCache
 
 if (ready) {
@@ -43,29 +43,27 @@ if (ready) {
   const productRoutes = (await import('../../routes/productRoutes.js')).default
   const cacheModule = await import('../../middleware/cacheMiddleware.js')
   invalidateProductCache = cacheModule.invalidateProductCache
-  Product = (await import('../../models/Product.js')).default
+  ;({ createProduct } = await import('../../repositories/products.js'))
 
-  /* `image` is schema-required; omitting it fails validation before the
+  /* `image` is required; omitting it fails the NOT NULL constraint before the
      middleware is ever reached. */
-  await Product.deleteMany({ name: /^Cache Probe/ })
-  await Product.create([
-    {
-      name: 'Cache Probe A',
-      price: 10,
-      description: 'a',
-      category: 'electronics',
-      stock: 1,
-      image: 'https://example.com/probe-a.jpg',
-    },
-    {
-      name: 'Cache Probe B',
-      price: 20,
-      description: 'b',
-      category: 'electronics',
-      stock: 1,
-      image: 'https://example.com/probe-b.jpg',
-    },
-  ])
+  await clearCollection('products')
+  await createProduct({
+    name: 'Cache Probe A',
+    price: 10,
+    description: 'a',
+    category: 'electronics',
+    stock: 1,
+    image: 'https://example.com/probe-a.jpg',
+  })
+  await createProduct({
+    name: 'Cache Probe B',
+    price: 20,
+    description: 'b',
+    category: 'electronics',
+    stock: 1,
+    image: 'https://example.com/probe-b.jpg',
+  })
 
   const app = express()
   app.use(express.json())
@@ -80,10 +78,7 @@ if (ready) {
 }
 
 after(async () => {
-  if (server) {
-    await Product?.deleteMany({ name: /^Cache Probe/ }).catch(() => {})
-    await new Promise((r) => server.close(r))
-  }
+  if (server) await new Promise((r) => server.close(r))
   await disconnectTestDb()
 })
 

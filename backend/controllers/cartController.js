@@ -1,73 +1,73 @@
-import Cart from '../models/Cart.js'
-import Product from '../models/Product.js'
+import { withTransaction } from '../config/db.js'
+import {
+  findCartByUser,
+  getOrCreateCart,
+  findCartItem,
+  upsertCartItem,
+  removeCartItem,
+  clearCart as clearCartForUser,
+} from '../repositories/carts.js'
+import { findProductById } from '../repositories/products.js'
 
 /**
  * Cart operations.
  *
- * The price stored on a cart item used to come from the request body and was
- * never refreshed — so a product whose price changed after being added showed
- * a stale figure, and a client could set its own. That was ERD gap 4.
- *
- * The fix is to stop trusting it: the price is read from the product row every
- * time, and the snapshot is derived rather than supplied. The stored copy
- * remains for the order's benefit, since an order *is* an immutable record.
+ * The price stored on a cart item must never come from the request body: it is
+ * read from the product row every time and the snapshot is derived rather than
+ * supplied. The stored copy remains for the order's benefit, since an order
+ * *is* an immutable record.
  */
 export const getCart = async (req, res) => {
-  const cart = await Cart.findOne({ user: req.user.id }).populate('items.product')
+  const cart = await findCartByUser(req.user.id)
   res.json(cart || { items: [] })
 }
 
 export const addToCart = async (req, res) => {
   const { productId, quantity } = req.validated
 
-  const product = await Product.findById(productId)
-  if (!product) return res.status(404).json({ message: 'Product not found' })
-  if ((product.stock ?? 0) <= 0) {
-    return res.status(400).json({ message: `"${product.name}" is out of stock` })
-  }
+  const result = await withTransaction(async ({ query: q }) => {
+    const product = await findProductById(productId, { q, forUpdate: true })
+    if (!product) return { error: 'Product not found', status: 404 }
+    if ((product.stock ?? 0) <= 0) {
+      return { error: `"${product.name}" is out of stock`, status: 400 }
+    }
 
-  let cart = await Cart.findOne({ user: req.user.id })
-  if (!cart) cart = await Cart.create({ user: req.user.id, items: [] })
+    const cartId = await getOrCreateCart(req.user.id, { q })
+    const existing = await findCartItem(cartId, productId, { q })
+    const wanted = (existing?.quantity ?? 0) + quantity
 
-  const existing = cart.items.find((i) => i.product.toString() === String(productId))
-  const wanted = (existing?.quantity ?? 0) + quantity
+    /* Capped at what exists. Adding more than stock is refused rather than
+       silently reduced. */
+    if (wanted > product.stock) {
+      return {
+        error: `Only ${product.stock} of "${product.name}" remain`,
+        status: 400,
+      }
+    }
 
-  /* Capped at what exists. Adding more than stock is refused rather than
-     silently reduced, so the shopper is not told the cart holds something
-     they did not ask for. */
-  if (wanted > product.stock) {
-    return res.status(400).json({
-      message: `Only ${product.stock} of "${product.name}" remain`,
-    })
-  }
+    await upsertCartItem(
+      cartId,
+      { productId, quantity: wanted, price: product.price },
+      { q },
+    )
 
-  const price = product.price
+    return { cart: await findCartByUser(req.user.id, { q }) }
+  })
 
-  if (existing) {
-    existing.quantity = wanted
-    /* Refreshed, not accumulated: this is what closes ERD gap 4. */
-    existing.price = price
-  } else {
-    cart.items.push({ product: productId, quantity, price })
-  }
-
-  await cart.save()
-  const populated = await Cart.findOne({ user: req.user.id }).populate('items.product')
-  res.json(populated)
+  if (result.error) return res.status(result.status).json({ message: result.error })
+  res.json(result.cart)
 }
 
 export const removeFromCart = async (req, res) => {
-  const cart = await Cart.findOne({ user: req.user.id })
+  const cart = await findCartByUser(req.user.id)
   if (!cart) return res.status(404).json({ message: 'Cart not found' })
 
-  cart.items = cart.items.filter((i) => i.product.toString() !== req.params.productId)
-  await cart.save()
-
-  const populated = await Cart.findOne({ user: req.user.id }).populate('items.product')
+  await removeCartItem(cart._id, req.params.productId)
+  const populated = await findCartByUser(req.user.id)
   res.json(populated)
 }
 
 export const clearCart = async (req, res) => {
-  await Cart.deleteOne({ user: req.user.id })
+  await clearCartForUser(req.user.id)
   res.json({ items: [] })
 }

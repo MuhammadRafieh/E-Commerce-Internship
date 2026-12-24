@@ -19,6 +19,7 @@ Thumbs.db
 coverage/
 .vite/
 .vercel/
+.pgdata/
 
 # User-uploaded files (admin panel) — keep the directory, not the contents
 backend/uploads/*

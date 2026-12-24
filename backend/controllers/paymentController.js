@@ -1,8 +1,12 @@
 import Stripe from 'stripe'
 import crypto from 'crypto'
-import Order from '../models/Order.js'
+import {
+  createOrder as insertOrder,
+  findOrderById,
+  updateOrder,
+} from '../repositories/orders.js'
 
-/* ─── Stripe ─── */
+/* ---- Stripe ---- */
 let _stripe = null
 function getStripe() {
   if (!_stripe && process.env.STRIPE_SECRET_KEY) {
@@ -23,7 +27,7 @@ export const createCheckoutSession = async (req, res) => {
 
   const { items, shippingAddress, itemsPrice, shippingPrice, totalPrice } = req.body
 
-  const order = await Order.create({
+  const order = await insertOrder({
     user: req.user.id,
     items,
     shippingAddress,
@@ -56,12 +60,12 @@ export const createCheckoutSession = async (req, res) => {
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     line_items: lineItems,
-    metadata: { orderId: (order.id || order._id).toString() },
-    success_url: `${process.env.CLIENT_URL}/order-success?session_id={CHECKOUT_SESSION_ID}&order_id=${order.id || order._id}`,
+    metadata: { orderId: String(order._id) },
+    success_url: `${process.env.CLIENT_URL}/order-success?session_id={CHECKOUT_SESSION_ID}&order_id=${order._id}`,
     cancel_url: `${process.env.CLIENT_URL}/checkout?canceled=true`,
   })
 
-  res.json({ sessionUrl: session.url, orderId: order.id || order._id })
+  res.json({ sessionUrl: session.url, orderId: order._id })
 }
 
 export const createGuestCheckoutSession = async (req, res) => {
@@ -76,7 +80,7 @@ export const createGuestCheckoutSession = async (req, res) => {
     return res.status(400).json({ message: 'Email is required for guest checkout' })
   }
 
-  const order = await Order.create({
+  const order = await insertOrder({
     user: null,
     guestEmail,
     items,
@@ -113,12 +117,12 @@ export const createGuestCheckoutSession = async (req, res) => {
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     line_items: lineItems,
-    metadata: { orderId: (order.id || order._id).toString() },
-    success_url: `${process.env.CLIENT_URL}/order-success?session_id={CHECKOUT_SESSION_ID}&order_id=${order.id || order._id}`,
+    metadata: { orderId: String(order._id) },
+    success_url: `${process.env.CLIENT_URL}/order-success?session_id={CHECKOUT_SESSION_ID}&order_id=${order._id}`,
     cancel_url: `${process.env.CLIENT_URL}/checkout?canceled=true`,
   })
 
-  res.json({ sessionUrl: session.url, orderId: order.id || order._id })
+  res.json({ sessionUrl: session.url, orderId: order._id })
 }
 
 export const verifySession = async (req, res) => {
@@ -134,7 +138,7 @@ export const verifySession = async (req, res) => {
 
   const session = await stripe.checkout.sessions.retrieve(session_id)
   if (session.payment_status === 'paid') {
-    await Order.findByIdAndUpdate(order_id, { isPaid: true, paidAt: new Date() })
+    await updateOrder(order_id, { isPaid: true, paidAt: new Date() })
     return res.json({ verified: true })
   }
   res.json({ verified: false })
@@ -143,14 +147,6 @@ export const verifySession = async (req, res) => {
 /* ================================================================
  *  JAZZCASH
  * ================================================================
- *
- *  Integration notes for live credentials:
- *    - Set JAZZCASH_MERCHANT_ID, JAZZCASH_PASSWORD, JAZZCASH_HASH_KEY in .env
- *    - Set JAZZCASH_RETURN_URL to your callback endpoint
- *    - The API endpoint for live is:
- *      https://sandbox.jazzcash.com.pk/ApplicationAPI/API/Payment/DoTransaction
- *      (use sandbox for testing, change to production URL for live)
- *
  *  When credentials are missing, the system falls back to a simulated
  *  payment flow for development/demo.
  * ================================================================ */
@@ -174,13 +170,13 @@ function buildOrderPayload(body, paymentMethod) {
 export const createJazzcashOrder = async (req, res) => {
   const payload = buildOrderPayload(req.body, 'jazzcash')
   payload.user = req.user.id
-  const order = await Order.create(payload)
+  const order = await insertOrder(payload)
 
   const merchantId = process.env.JAZZCASH_MERCHANT_ID
   const hasLiveCredentials = merchantId && process.env.JAZZCASH_PASSWORD && process.env.JAZZCASH_HASH_KEY
 
   if (hasLiveCredentials) {
-    /* ── Live JazzCash API integration ── */
+    /* ---- Live JazzCash API integration ---- */
     const txRef = `JC${Date.now()}${Math.random().toString(36).slice(2, 8).toUpperCase()}`
     const amount = Math.round(order.totalPrice)
 
@@ -199,7 +195,7 @@ export const createJazzcashOrder = async (req, res) => {
     const hash = crypto.createHash('sha256').update(integritySalt).digest('hex')
 
     res.json({
-      orderId: order.id || order._id,
+      orderId: order._id,
       redirectUrl: 'https://sandbox.jazzcash.com.pk/ApplicationAPI/API/Payment/DoTransaction',
       formFields: {
         pp_Version: '2.0',
@@ -215,17 +211,17 @@ export const createJazzcashOrder = async (req, res) => {
         pp_TxnCurrency: 'PKR',
         pp_TxnDateTime: new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14),
         pp_BillReference: txRef,
-        pp_Description: `Order #${(order.id || order._id).toString().slice(-8).toUpperCase()}`,
+        pp_Description: `Order #${order._id.toString().slice(-8).toUpperCase()}`,
         pp_ReturnURL: process.env.JAZZCASH_RETURN_URL,
         pp_SecureHash: hash,
-        ppmpf_1: (order.id || order._id).toString(),
+        ppmpf_1: order._id.toString(),
         ppmpf_2: 'ecommerce',
       },
     })
   } else {
-    /* ── Demo / simulated flow ── */
+    /* ---- Demo / simulated flow ---- */
     res.json({
-      orderId: order.id || order._id,
+      orderId: order._id,
       demo: true,
       message: 'JazzCash is in demo mode. Click "Simulate Payment" to complete the order.',
     })
@@ -239,7 +235,7 @@ export const createGuestJazzcashOrder = async (req, res) => {
   }
 
   const payload = buildOrderPayload(req.body, 'jazzcash')
-  const order = await Order.create(payload)
+  const order = await insertOrder(payload)
 
   const merchantId = process.env.JAZZCASH_MERCHANT_ID
   const hasLiveCredentials = merchantId && process.env.JAZZCASH_PASSWORD && process.env.JAZZCASH_HASH_KEY
@@ -263,7 +259,7 @@ export const createGuestJazzcashOrder = async (req, res) => {
     const hash = crypto.createHash('sha256').update(integritySalt).digest('hex')
 
     res.json({
-      orderId: order.id || order._id,
+      orderId: order._id,
       redirectUrl: 'https://sandbox.jazzcash.com.pk/ApplicationAPI/API/Payment/DoTransaction',
       formFields: {
         pp_Version: '2.0',
@@ -279,16 +275,16 @@ export const createGuestJazzcashOrder = async (req, res) => {
         pp_TxnCurrency: 'PKR',
         pp_TxnDateTime: new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14),
         pp_BillReference: txRef,
-        pp_Description: `Order #${(order.id || order._id).toString().slice(-8).toUpperCase()}`,
+        pp_Description: `Order #${order._id.toString().slice(-8).toUpperCase()}`,
         pp_ReturnURL: process.env.JAZZCASH_RETURN_URL,
         pp_SecureHash: hash,
-        ppmpf_1: (order.id || order._id).toString(),
+        ppmpf_1: order._id.toString(),
         ppmpf_2: 'ecommerce',
       },
     })
   } else {
     res.json({
-      orderId: order.id || order._id,
+      orderId: order._id,
       demo: true,
       message: 'JazzCash is in demo mode. Click "Simulate Payment" to complete the order.',
     })
@@ -301,11 +297,7 @@ export const verifyJazzcashPayment = async (req, res) => {
     return res.status(400).json({ message: 'Missing order_id' })
   }
 
-  await Order.findByIdAndUpdate(order_id, {
-    isPaid: true,
-    paidAt: new Date(),
-  })
-
-  const order = await Order.findById(order_id)
+  await updateOrder(order_id, { isPaid: true, paidAt: new Date() })
+  const order = await findOrderById(order_id)
   res.json({ verified: true, order })
 }

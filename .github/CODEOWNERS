@@ -11,12 +11,13 @@ backend/middleware/auth.js      @MuhammadRafieh
 backend/utils/loginLockout.js   @MuhammadRafieh
 backend/config/tenant.js        @MuhammadRafieh
 backend/middleware/tenant.js    @MuhammadRafieh
-backend/models/User.js          @MuhammadRafieh
+backend/repositories/users.js     @MuhammadRafieh
+backend/db/schema.sql             @MuhammadRafieh
 
 # Payments and orders touch money and stock levels.
 backend/controllers/paymentController.js  @MuhammadRafieh
 backend/controllers/orderController.js   @MuhammadRafieh
-backend/models/Order.js                  @MuhammadRafieh
+backend/repositories/orders.js            @MuhammadRafieh
 
 # Deployment configuration changes what ships to production.
 vercel.json                      @MuhammadRafieh

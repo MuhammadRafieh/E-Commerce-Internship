@@ -1,28 +1,32 @@
-import Order, { ORDER_STATUSES } from '../models/Order.js'
-import Product from '../models/Product.js'
-import Coupon from '../models/Coupon.js'
+import { withTransaction } from '../config/db.js'
+import {
+  ORDER_STATUSES,
+  createOrder as insertOrder,
+  findOrderById,
+  listOrdersByUser,
+  listAllOrders,
+  updateOrder,
+} from '../repositories/orders.js'
+import {
+  findProductsByIds,
+  setProductStock,
+} from '../repositories/products.js'
+import { findCouponByCode } from '../repositories/coupons.js'
 import { calculateOrder } from '../utils/pricing.js'
 
 /**
  * Order creation.
  *
- * Prices are computed here from product rows, never read from the request. The
- * previous implementation accepted `itemsPrice`, `shippingPrice`, `totalPrice`
- * and `discount` from the body and wrote them to the database — and the guest
- * route had no authentication, so a Rs 15,000 order could be recorded as Rs 1.
+ * Prices are computed here from product rows, never read from the request.
+ * The request carries what the shopper wants (ids + quantities); the pricing
+ * engine decides what it costs.
  */
 
-/**
- * Resolve `{productId, quantity}` selections against the database.
- *
- * Silently dropping an unknown id would let a shopper "order" nothing and still
- * receive an order number, so an unknown id is an error.
- */
 const resolveSelections = async (items) => {
   const ids = [...new Set(items.map((i) => String(i.productId)))]
 
-  const found = await Product.find({ _id: { $in: ids } })
-  const byId = new Map(found.map((p) => [String(p._id), p]))
+  const found = await findProductsByIds(ids)
+  const byId = new Map(found.map((p) => [String(p.id), p]))
 
   const missing = ids.filter((id) => !byId.has(id))
   if (missing.length) {
@@ -37,8 +41,7 @@ const resolveSelections = async (items) => {
 
 const findCoupon = async (code) => {
   if (!code) return null
-  const coupon = await Coupon.findOne({ code: String(code).toUpperCase(), isActive: true })
-  return coupon
+  return findCouponByCode(code, { activeOnly: true })
 }
 
 /** Shared body for both the authenticated and guest routes. */
@@ -54,10 +57,7 @@ const buildOrder = async ({ body, userId, guestEmail = null }) => {
   const { items, itemsPrice, shippingPrice, discount, totalPrice, coupon: usedCoupon } =
     calculated.order
 
-  /* The coupon code is recorded on the order. Without it, "which orders used
-     SAVE20?" is unanswerable and a disputed discount has no evidence. This
-     was ERD gap 2. */
-  const order = await Order.create({
+  const order = await insertOrder({
     user: userId || null,
     guestEmail,
     items,
@@ -69,7 +69,7 @@ const buildOrder = async ({ body, userId, guestEmail = null }) => {
     totalPrice,
     couponCode: usedCoupon?.code || null,
     status: 'ordered',
-    statusHistory: [{ status: 'ordered', timestamp: new Date() }],
+    statusHistory: [{ status: 'ordered', note: '', timestamp: new Date() }],
   })
 
   return { ok: true, order }
@@ -92,12 +92,12 @@ export const createGuestOrder = async (req, res) => {
 }
 
 export const getMyOrders = async (req, res) => {
-  const orders = await Order.find({ user: req.user.id }).sort('-createdAt')
+  const orders = await listOrdersByUser(req.user.id)
   res.json(orders)
 }
 
 export const getOrderById = async (req, res) => {
-  const order = await Order.findById(req.params.id).populate('user', 'name email')
+  const order = await findOrderById(req.params.id, { populateUser: true })
   if (!order) return res.status(404).json({ message: 'Order not found' })
 
   const isAdmin = req.user && req.user.role === 'admin'
@@ -113,36 +113,40 @@ export const getOrderById = async (req, res) => {
 }
 
 export const getAllOrders = async (req, res) => {
-  const filter = {}
-  if (req.query.status) filter.status = req.query.status
-
+  const status = req.query.status
   const page = Math.max(1, Number(req.query.page) || 1)
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20))
 
-  const [orders, total] = await Promise.all([
-    /* `user` is populated because the admin list renders the customer's name
-       and email and filters on both. Without it `order.user` is a bare ObjectId,
-       so every row read "Unknown" and a name/email search silently matched
-       nothing. Projecting name+email keeps the password hash out; a guest
-       order has `user: null` and stays null, which is correct. */
-    Order.find(filter).populate('user', 'name email').sort('-createdAt').skip((page - 1) * limit).limit(limit),
-    Order.countDocuments(filter),
-  ])
+  const result = await listAllOrders({ status, page, limit })
 
-  res.json({ orders, page, pages: Math.ceil(total / limit), total })
+  res.json({
+    orders: result.orders,
+    page: result.page,
+    pages: Math.ceil(result.total / result.limit),
+    total: result.total,
+  })
 }
 
 export const markOrderAsPaid = async (req, res) => {
-  const order = await Order.findById(req.params.id)
-  if (!order) return res.status(404).json({ message: 'Order not found' })
-  if (order.isPaid) return res.status(409).json({ message: 'Order is already marked paid' })
+  const result = await withTransaction(async ({ query: q }) => {
+    const order = await findOrderById(req.params.id, { q, forUpdate: true })
+    if (!order) return { status: 404, message: 'Order not found' }
+    if (order.isPaid) return { status: 409, message: 'Order is already marked paid' }
 
-  order.isPaid = true
-  order.paidAt = new Date()
-  order.statusHistory.push({ status: order.status, note: 'Marked paid', timestamp: new Date() })
-  await order.save()
+    const statusHistory = [
+      ...order.statusHistory,
+      { status: order.status, note: 'Marked paid', timestamp: new Date() },
+    ]
+    const updated = await updateOrder(
+      order._id,
+      { isPaid: true, paidAt: new Date(), statusHistory },
+      { q },
+    )
+    return { order: updated }
+  })
 
-  res.json(order)
+  if (result.message) return res.status(result.status).json({ message: result.message })
+  res.json(result.order)
 }
 
 /**
@@ -154,53 +158,62 @@ export const markOrderAsPaid = async (req, res) => {
  */
 export const updateOrderStatus = async (req, res) => {
   const { status, note } = req.validated
-  const order = await Order.findById(req.params.id)
-  if (!order) return res.status(404).json({ message: 'Order not found' })
 
-  if (order.status === status) {
-    return res.status(400).json({ message: `Order is already "${status}"` })
-  }
+  const result = await withTransaction(async ({ query: q }) => {
+    const order = await findOrderById(req.params.id, { q, forUpdate: true })
+    if (!order) return { status: 404, message: 'Order not found' }
 
-  if (!ORDER_STATUSES.includes(status)) {
-    return res.status(400).json({ message: `Invalid status "${status}"` })
-  }
+    if (order.status === status) {
+      return { status: 400, message: `Order is already "${status}"` }
+    }
 
-  if (status === 'confirmed') {
-    const products = await Product.find({ _id: { $in: order.items.map((i) => i.product) } })
-    const byId = new Map(products.map((p) => [String(p._id), p]))
+    if (!ORDER_STATUSES.includes(status)) {
+      return { status: 400, message: `Invalid status "${status}"` }
+    }
 
-    const short = []
-    for (const item of order.items) {
-      const product = byId.get(String(item.product))
-      if (!product) short.push(`${item.name} (no longer exists)`)
-      else if ((product.stock ?? 0) < item.quantity) {
-        short.push(`${item.name} (only ${product.stock} left)`)
+    if (status === 'confirmed') {
+      const productIds = [...new Set(order.items.map((i) => String(i.product)))]
+      const products = await findProductsByIds(productIds, { q, forUpdate: true })
+      const byId = new Map(products.map((p) => [String(p.id), p]))
+
+      const short = []
+      for (const item of order.items) {
+        const product = byId.get(String(item.product))
+        if (!product) short.push(`${item.name} (no longer exists)`)
+        else if ((product.stock ?? 0) < item.quantity) {
+          short.push(`${item.name} (only ${product.stock} left)`)
+        }
+      }
+
+      /* Nothing is written unless every line can be satisfied — a partial
+         deduction would leave stock inconsistent with no record of what changed. */
+      if (short.length) {
+        return {
+          status: 409,
+          message: `Insufficient stock: ${short.join(', ')}`,
+        }
+      }
+
+      for (const item of order.items) {
+        const product = byId.get(String(item.product))
+        await setProductStock(product.id, product.stock - item.quantity, { q })
       }
     }
 
-    /* Nothing is written unless every line can be satisfied — a partial
-       deduction would leave stock inconsistent with no record of what changed. */
-    if (short.length) {
-      return res.status(409).json({
-        message: `Insufficient stock: ${short.join(', ')}`,
-      })
+    const statusHistory = [
+      ...order.statusHistory,
+      { status, note: note || '', timestamp: new Date() },
+    ]
+    const patch = { status, statusHistory }
+    if (status === 'delivered') {
+      patch.isDelivered = true
+      patch.deliveredAt = new Date()
     }
 
-    for (const item of order.items) {
-      const product = byId.get(String(item.product))
-      product.stock -= item.quantity
-      await product.save()
-    }
-  }
+    const updated = await updateOrder(order._id, patch, { q })
+    return { order: updated }
+  })
 
-  order.status = status
-  order.statusHistory.push({ status, note: note || '', timestamp: new Date() })
-
-  if (status === 'delivered') {
-    order.isDelivered = true
-    order.deliveredAt = new Date()
-  }
-
-  await order.save()
-  res.json(order)
+  if (result.message) return res.status(result.status).json({ message: result.message })
+  res.json(result.order)
 }

@@ -34,7 +34,7 @@ A complete e-commerce ecosystem with three personas:
 |-------|------------|
 | **Frontend** | React 18, Vite, Tailwind CSS, Framer Motion, Recharts |
 | **Backend** | Node.js, Express |
-| **Database** | MongoDB (Mongoose ODM) |
+| **Database** | PostgreSQL (Neon in production, raw SQL via `pg`) |
 | **Authentication** | JWT (7-day expiry), bcryptjs password hashing |
 | **Payments** | Stripe Checkout (INR currency) |
 | **File Upload** | Multer (local disk storage) |
@@ -123,8 +123,8 @@ Full CRUD available in `backend/routes/`.
                               ┌───────────────┴───────────────┐
                               │                               │
                       ┌───────▼───────┐              ┌────────▼────────┐
-                      │   MongoDB     │              │   Stripe        │
-                      │  (Mongoose)   │              │   (Payments)    │
+                      │  PostgreSQL   │              │   Stripe        │
+                      │  (Neon / pg)  │              │   (Payments)    │
                       └───────┬───────┘              └─────────────────┘
                               │
                       ┌───────▼───────┐
@@ -144,7 +144,7 @@ npm run install:all
 
 # 2. Configure environment
 cp .env.example backend/.env
-# Edit backend/.env with your MONGO_URI, JWT_SECRET, etc.
+# Edit backend/.env with your DATABASE_URL (or pglite://./.pgdata), JWT_SECRET, etc.
 
 # 3. Seed the database
 cd backend
@@ -157,9 +157,9 @@ npm run dev
 - Frontend: `http://localhost:5173`
 - Backend API: `http://localhost:5000`
 
-**Admin access:** Seed first, then promote your account to `admin` in MongoDB:
-```js
-db.users.updateOne({ email: "you@example.com" }, { $set: { role: "admin" } })
+**Admin access:** Seed first, then promote your account to `admin` in PostgreSQL:
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
 ---
@@ -168,7 +168,7 @@ db.users.updateOne({ email: "you@example.com" }, { $set: { role: "admin" } })
 
 - `api/` → serverless function handling `/api/*`
 - `frontend/dist` → static SPA
-- Set env vars in Vercel dashboard: `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `UPSTASH_REDIS_*`, `STRIPE_*`
+- Set env vars in Vercel dashboard: `DATABASE_URL` (Neon pooled string), `JWT_SECRET`, `CLIENT_URL`, `UPSTASH_REDIS_*`, `STRIPE_*`
 
 > **Note:** Image uploads write to local disk, which is read-only on Vercel serverless. For production, point Multer at object storage (S3, Cloudinary, or Vercel Blob).
 
@@ -182,8 +182,9 @@ ecommerce-monorepo/
 ├── backend/              # Express API
 │   ├── config/           # DB, CORS, upload, env
 │   ├── controllers/      # Route handlers
+│   ├── db/               # PostgreSQL schema (schema.sql)
 │   ├── middleware/       # Auth, error handling, validation
-│   ├── models/           # Product, User, Cart, Order, Category
+│   ├── repositories/     # Parameterized SQL data access
 │   ├── routes/           # Express routers
 │   ├── utils/            # AppError, generateToken
 │   └── server.js         # Entry point

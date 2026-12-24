@@ -15,7 +15,7 @@ if (isProd && !process.env.JWT_SECRET) {
 
 export const env = {
   PORT: process.env.PORT || 5000,
-  MONGO_URI: process.env.MONGO_URI || 'mongodb://localhost:27017/ecommerce',
+  DATABASE_URL: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/ecommerce',
   // Dev-only convenience default. Unreachable in production — see guard above.
   JWT_SECRET: process.env.JWT_SECRET || 'dev-only-insecure-secret',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',

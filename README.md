@@ -1,14 +1,14 @@
 # E-Commerce Internship
 
-Full-stack e-commerce platform built with the MERN stack (MongoDB, Express, React, Node.js) featuring Stripe Checkout payments, JWT authentication, and a protected admin panel.
+Full-stack e-commerce platform built with the PERN stack (PostgreSQL on Neon, Express, React, Node.js) featuring Stripe Checkout payments, JWT authentication, and a protected admin panel.
 
 ## Tech Stack
 
 | Layer       | Technology                                      |
 | ----------- | ----------------------------------------------- |
 | Frontend    | React 18, Vite, TailwindCSS, Framer Motion      |
-| Backend     | Node.js, Express, Mongoose                      |
-| Database    | MongoDB (via Mongoose ODM)                      |
+| Backend     | Node.js, Express, pg (raw SQL)                  |
+| Database    | PostgreSQL (Neon in production)                 |
 | Auth        | JWT (bcryptjs + jsonwebtoken)                   |
 | Email       | Nodemailer (password reset)                     |
 | AI          | Local NLP engine (BM25 + intent parsing)       |
@@ -33,7 +33,7 @@ Full-stack e-commerce platform built with the MERN stack (MongoDB, Express, Reac
 ### Prerequisites
 
 - Node.js 18+
-- MongoDB (local or Atlas)
+- PostgreSQL (Neon, a local server, or `pglite://memory` for ephemeral dev)
 - Stripe account (optional — payment init is conditional)
 
 ### Installation
@@ -54,7 +54,9 @@ Copy `.env.example` to `backend/.env`:
 
 ```env
 PORT=5000
-MONGO_URI=mongodb://localhost:27017/ecommerce
+# Neon pooled string in production; local Postgres in development.
+# DATABASE_URL=pglite://memory runs an in-process Postgres for quick checks.
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ecommerce
 JWT_SECRET=change_this_to_a_random_secret
 JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
@@ -85,7 +87,19 @@ cd backend
 npm run seed
 ```
 
-This inserts 12 sample products and 6 categories into MongoDB.
+This creates the schema if needed and inserts the sample products and 6
+categories into PostgreSQL, plus demo accounts and the `DEMO10` coupon.
+
+To copy existing data from the legacy MongoDB database into PostgreSQL/Neon:
+
+```bash
+cd backend
+DATABASE_URL='postgresql://...neon.tech/neondb?sslmode=require' \
+MONGO_URI='mongodb://localhost:27017/ecommerce' \
+npm run db:import -- --replace
+```
+
+See [`docs/NEON_SETUP.md`](docs/NEON_SETUP.md) for the full Neon walkthrough.
 
 ### Run Development
 
@@ -113,6 +127,8 @@ The Vite dev server proxies `/api/*` requests to `localhost:5000`.
 | `npm run dev`       | Start with auto-restart (watch)|
 | `npm start`         | Start production server        |
 | `npm run seed`      | Seed database with sample data |
+| `npm run db:import` | Import a legacy MongoDB snapshot into PostgreSQL |
+| `npm run verify:deploy` | Check serverless route/dependency parity |
 
 ### Frontend (`cd frontend`)
 
@@ -129,12 +145,14 @@ The Vite dev server proxies `/api/*` requests to `localhost:5000`.
 │   ├── index.js          #   Express wrapper for serverless
 │   └── package.json
 ├── backend/              # Express API
-│   ├── config/           #   DB, env, CORS, upload config
+│   ├── config/           #   DB pool, env, CORS, upload config
+│   ├── db/schema.sql     #   PostgreSQL schema (idempotent)
+│   ├── repositories/     #   Parameterized SQL data access (users, products, orders…)
 │   ├── controllers/      #   Route handlers
 │   ├── middleware/        #   Auth, error handling, validation
-│   ├── models/           #   Mongoose schemas (Product, User, Cart, Order, Category)
 │   ├── routes/           #   Express routers
-│   ├── utils/            #   AppError, generateToken
+│   ├── scripts/          #   Smoke, AI coverage, deploy check, Mongo import
+│   ├── utils/            #   AppError, generateToken, pricing, NLP
 │   ├── server.js         #   Entry point
 │   ├── seed.js / seed.json
 │   └── .env
@@ -500,12 +518,9 @@ The admin panel is at `/admin` and requires a user account with the `admin` role
 
 Seed the database first, then promote an account you own:
 
-```bash
-# In mongosh / Atlas Data Explorer, on the ecommerce database:
-db.users.updateOne(
-  { email: "you@example.com" },
-  { $set: { role: "admin" } }
-)
+```sql
+-- In the Neon SQL editor / psql:
+UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
 Do not commit real credentials — admin accounts are created locally and seeded
@@ -524,7 +539,7 @@ Set these in the Vercel dashboard:
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `MONGO_URI` | Yes | Atlas connection string |
+| `DATABASE_URL` | Yes | Neon pooled PostgreSQL connection string (`sslmode=require`) |
 | `JWT_SECRET` | Yes | Server refuses to boot in production without it |
 | `CLIENT_URL` | Yes | Your deployed origin, used for CORS and reset links |
 | `UPSTASH_REDIS_REST_URL` | Yes | Shared rate-limit counters — see below |
@@ -571,7 +586,7 @@ exactly the class of bug this catches.
 
 - installs all four workspaces
 - `verify:deploy` — route parity and serverless import check
-- `test:ai` — assistant coverage against a MongoDB service container
+- `test:ai` — assistant coverage against a seeded PostgreSQL service container
 - `npm run build` — frontend production build
 - a credential-shape scan that fails if a key-shaped string is committed
   (lockfiles and `.env.example` are excluded; verified against known key
@@ -593,14 +608,15 @@ adds no dependency.
 | Path | Scope | Needs a database |
 | --- | --- | --- |
 | `tests/unit/` | Pure functions: text primitives, intent parsing, BM25 ranking, topic scope, LLM fallback, env guard | No |
-| `tests/integration/` | Auth middleware, RBAC, User model, rate limiting | Yes (self-skips) |
+| `tests/integration/` | Auth middleware, RBAC, cache, vertical order slice | Yes (in-process PGlite) |
 | `scripts/ai-coverage.mjs` | Asserts every product is findable by natural phrasings | Yes |
 | `scripts/verify-deployment.mjs` | Route parity between `server.js` and `api/index.js` | No |
 
-Integration tests use a dedicated `ecommerce_test` database — never your
-development data — and **skip themselves rather than fail** when MongoDB is
-unreachable, so `npm test` is still useful without a database. Everything runs
-in CI on every push.
+Integration tests run against PGlite (`pglite://memory`) — the real
+PostgreSQL engine compiled to WebAssembly, started in-process — so they
+exercise the production schema, constraints and transactions without a database
+server. CI's AI coverage and smoke jobs additionally run against a real
+PostgreSQL service. Everything runs in CI on every push.
 
 ## E2E Testing Checklist
 

@@ -1,5 +1,4 @@
-import Product from '../../models/Product.js'
-import Category from '../../models/Category.js'
+import { listAllProducts } from '../../repositories/products.js'
 import { CatalogIndex } from './bm25.js'
 import { understand } from './understand.js'
 import {
@@ -39,7 +38,7 @@ const TTL_MS = 30_000
 
 const loadCatalogue = async () => {
   if (cache.products && Date.now() - cache.at < TTL_MS) return cache.products
-  const products = await Product.find({}).lean()
+  const products = await listAllProducts()
   cache = { products, index: new CatalogIndex(products), at: Date.now() }
   return products
 }

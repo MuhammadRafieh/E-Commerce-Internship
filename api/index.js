@@ -2,13 +2,16 @@ import 'express-async-errors'
 import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
-import mongoose from 'mongoose'
 import Stripe from 'stripe'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 import { corsOptions } from '../backend/config/cors.js'
+import { initSchema, pingDatabase } from '../backend/config/db.js'
 import { errorHandler } from '../backend/middleware/errorHandler.js'
+import { tenantResolver } from '../backend/middleware/tenant.js'
+import { nosqlSanitize, securityHeaders } from '../backend/middleware/security.js'
+import { updateOrder } from '../backend/repositories/orders.js'
 import authRoutes from '../backend/routes/authRoutes.js'
 import productRoutes from '../backend/routes/productRoutes.js'
 import cartRoutes from '../backend/routes/cartRoutes.js'
@@ -20,25 +23,27 @@ import aiRoutes from '../backend/routes/aiRoutes.js'
 import couponRoutes from '../backend/routes/couponRoutes.js'
 import adminRoutes from '../backend/routes/adminRoutes.js'
 import healthRoutes from '../backend/routes/healthRoutes.js'
-import Order from '../backend/models/Order.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null
 
-let cached = global._mongooseCache
-if (!cached) cached = global._mongooseCache = { conn: null, promise: null }
+/* On serverless, warm instances reuse the module-level pool. The schema DDL
+   is idempotent and applied once per cold start; a failed attempt is cleared
+   so the next invocation can recover instead of caching the rejection. */
+let readyPromise = null
 
-async function dbConnect() {
-  if (cached.conn) return cached.conn
-  if (!cached.promise) {
-    cached.promise = mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-    }).then((m) => m)
+async function ensureDatabase() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      await initSchema()
+      if (!(await pingDatabase())) throw new Error('PostgreSQL ping failed')
+    })().catch((err) => {
+      readyPromise = null
+      throw err
+    })
   }
-  cached.conn = await cached.promise
-  return cached.conn
+  return readyPromise
 }
 
 const app = express()
@@ -57,7 +62,7 @@ if (stripe) {
       const session = event.data.object
       const orderId = session.metadata?.orderId
       if (orderId) {
-        await Order.findByIdAndUpdate(orderId, { isPaid: true, paidAt: new Date() })
+        await updateOrder(orderId, { isPaid: true, paidAt: new Date() })
       }
     }
     res.json({ received: true })
@@ -74,6 +79,10 @@ app.use('/uploads', express.static(path.join(__dirname, '..', 'backend', 'upload
 
 /* Keep in sync with backend/server.js — a route mounted in one but not the
    other is a 404 in production only. */
+app.use(nosqlSanitize)
+app.use(securityHeaders)
+app.use(tenantResolver)
+
 app.use('/api/auth', authRoutes)
 app.use('/api/products', productRoutes)
 app.use('/api/cart', cartRoutes)
@@ -84,15 +93,15 @@ app.use('/api', paymentRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/coupons', couponRoutes)
 app.use('/api/admin', adminRoutes)
-  app.use('/api/health', healthRoutes)
+app.use('/api/health', healthRoutes)
 
 app.use(errorHandler)
 
 export default async function handler(req, res) {
   try {
-    await dbConnect()
+    await ensureDatabase()
   } catch (err) {
-    console.error('MongoDB connection error:', err.message)
+    console.error('PostgreSQL connection error:', err.message)
     return res.status(500).json({ message: 'Database connection failed' })
   }
   return app(req, res)

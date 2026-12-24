@@ -82,7 +82,10 @@ test('every configuration field is populated', async () => {
     const { env } = await importEnv('populated')
     assert.ok(env.PORT, 'PORT must be set')
     assert.equal(Number.isNaN(Number(env.PORT)), false, 'PORT must be numeric')
-    assert.ok(env.MONGO_URI && env.MONGO_URI.startsWith('mongodb'), 'MONGO_URI must be set')
+    assert.ok(
+      env.DATABASE_URL && /^(postgres|pglite)/.test(env.DATABASE_URL),
+      'DATABASE_URL must be set',
+    )
     assert.ok(env.JWT_EXPIRES_IN, 'JWT_EXPIRES_IN must be set')
     assert.ok(env.JWT_SECRET, 'JWT_SECRET must be set')
   })
@@ -101,7 +104,7 @@ test('hard-coded fallbacks apply only when dotenv finds no .env', async (t) => {
   }
   const { env } = await importEnv('defaults-isolated')
   assert.equal(env.PORT, 5000)
-  assert.equal(env.MONGO_URI, 'mongodb://localhost:27017/ecommerce')
+  assert.equal(env.DATABASE_URL, 'postgres://postgres:postgres@localhost:5432/ecommerce')
   assert.equal(env.JWT_EXPIRES_IN, '7d')
 })
 
@@ -118,11 +121,17 @@ test('reflects .env values when dotenv has loaded them', async () => {
 
 test('environment values take precedence over defaults', async () => {
   await withEnv(
-    { NODE_ENV: 'test', JWT_SECRET: 'x', PORT: '8080', MONGO_URI: 'mongodb://db:27017/shop', JWT_EXPIRES_IN: '1h' },
+    {
+      NODE_ENV: 'test',
+      JWT_SECRET: 'x',
+      PORT: '8080',
+      DATABASE_URL: 'postgres://db:5432/shop',
+      JWT_EXPIRES_IN: '1h',
+    },
     async () => {
       const { env } = await importEnv('overrides')
       assert.equal(env.PORT, '8080', 'PORT is passed through as configured')
-      assert.equal(env.MONGO_URI, 'mongodb://db:27017/shop')
+      assert.equal(env.DATABASE_URL, 'postgres://db:5432/shop')
       assert.equal(env.JWT_EXPIRES_IN, '1h')
     },
   )

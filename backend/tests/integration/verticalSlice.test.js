@@ -2,42 +2,36 @@
  * Vertical slice: guest checkout → order created → admin confirms → stock deducted.
  *
  * One flow, every layer. Frontend request shape → validation middleware →
- * controller → pricing engine → Mongoose → database, then the fulfilment
+ * controller → pricing engine → repository → PostgreSQL, then the fulfilment
  * transition and its stock side effects.
  *
  * The reason this flow: it touches more layers than any other in the project.
  * Cart pricing, the coupon engine, order creation, the order state machine,
  * stock accounting, and admin RBAC are all on this path. A regression anywhere
  * between the browser and the database shows up here.
- *
- * Requires MongoDB. Skips rather than fails when it is unreachable, matching
- * every other integration suite.
  */
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
 import { createServer } from 'node:http'
 
-import mongoose from 'mongoose'
 import { connectTestDb, disconnectTestDb, clearCollection } from '../helpers/db.js'
 import { createGuestOrderSchema, updateOrderStatusSchema } from '../../schemas/index.js'
 import { validate } from '../../middleware/validate.js'
 
-/* The connection must be settled BEFORE any model is loaded, and ESM hoists
-   static imports above top-level code. So the database connects first and the
-   models are imported dynamically afterwards — the same ordering the other
-   integration suites use. A model loaded first compiles against an unconnected
-   connection and the suite hangs instead of failing. */
+/* The connection must be settled BEFORE repository modules are loaded, and ESM
+   hoists static imports above top-level code. So the database connects first
+   and the data-access modules are imported dynamically afterwards. */
 const ready = await connectTestDb()
 
-if (!ready) console.log('[verticalSlice] MongoDB unreachable — skipping')
+if (!ready) console.log('[verticalSlice] PostgreSQL (PGlite) unavailable — skipping')
 
-const { default: Product } = await import('../../models/Product.js')
-const { default: Order } = await import('../../models/Order.js')
-const { default: Coupon } = await import('../../models/Coupon.js')
-const { createOrder, createGuestOrder, updateOrderStatus } = await import(
-  '../../controllers/orderController.js'
+const { createProduct, findProductById, updateProduct } = await import(
+  '../../repositories/products.js'
 )
+const { countOrders, findOrderById } = await import('../../repositories/orders.js')
+const { createCoupon } = await import('../../repositories/coupons.js')
+const { createGuestOrder, updateOrderStatus } = await import('../../controllers/orderController.js')
 const { calculateOrder, SHIPPING_FEE } = await import('../../utils/pricing.js')
 
 const suite = ready ? test : test.skip
@@ -88,7 +82,7 @@ const put = async (path, body) => {
 }
 
 const makeProduct = (over = {}) =>
-  Product.create({
+  createProduct({
     name: 'Slice Test Product',
     description: 'For the vertical slice test',
     category: 'electronics',
@@ -134,7 +128,7 @@ suite('a guest order travels from request shape to a stored document', async () 
   assert.equal(body.user, null)
 
   /* The snapshot is on the stored document, not recomputed on read. */
-  const stored = await Order.findById(body._id)
+  const stored = await findOrderById(body._id)
   assert.equal(stored.items[0].name, 'Slice Test Product')
   assert.equal(stored.items[0].price, 3000)
   assert.equal(stored.statusHistory.length, 1)
@@ -156,7 +150,7 @@ suite('a client-supplied total is rejected', async () => {
   assert.equal(status, 400)
   assert.match(body.message, /totalPrice/)
 
-  assert.equal(await Order.countDocuments(), 0, 'nothing may be persisted')
+  assert.equal(await countOrders(), 0, 'nothing may be persisted')
 })
 
 suite('the stored total always equals the engine result', async () => {
@@ -168,9 +162,9 @@ suite('the stored total always equals the engine result', async () => {
     guestEmail: 'guest@example.com',
   })
 
-  const stored = await Order.findById(body._id)
+  const stored = await findOrderById(body._id)
   const expected = calculateOrder({
-    selections: [{ product: product.toObject(), quantity: 3 }],
+    selections: [{ product, quantity: 3 }],
     coupon: null,
   })
 
@@ -186,7 +180,7 @@ suite('the stored total always equals the engine result', async () => {
 
 suite('a coupon reduces the stored total and is recorded on the order', async () => {
   const product = await makeProduct({ price: 5000, stock: 10 })
-  const coupon = await Coupon.create({
+  const coupon = await createCoupon({
     code: 'SAVE10',
     discountType: 'percentage',
     discountAmount: 10,
@@ -207,7 +201,7 @@ suite('a coupon reduces the stored total and is recorded on the order', async ()
   /* Recorded, so "which orders used SAVE10?" is answerable after the fact. */
   assert.equal(body.couponCode, 'SAVE10')
 
-  const stored = await Order.findById(body._id)
+  const stored = await findOrderById(body._id)
   assert.equal(stored.couponCode, coupon.code)
 })
 
@@ -239,7 +233,7 @@ suite('ordering more than the stock allows is refused', async () => {
 
   assert.equal(status, 400)
   assert.match(body.message, /Only 2/)
-  assert.equal(await Order.countDocuments(), 0)
+  assert.equal(await countOrders(), 0)
 })
 
 suite('an unknown product id is refused rather than silently dropped', async () => {
@@ -266,16 +260,16 @@ suite('confirming an order deducts stock exactly once', async () => {
   const orderId = created.body._id
 
   /* Stock is not deducted at order time — only at fulfilment. */
-  assert.equal((await Product.findById(product._id)).stock, 10, 'unchanged until confirmed')
+  assert.equal((await findProductById(product._id)).stock, 10, 'unchanged until confirmed')
 
   const confirm = await put(`/api/orders/${orderId}/status`, { status: 'confirmed' })
   assert.equal(confirm.status, 200)
-  assert.equal((await Product.findById(product._id)).stock, 7)
+  assert.equal((await findProductById(product._id)).stock, 7)
 
   /* Confirming twice must not deduct again. */
   const again = await put(`/api/orders/${orderId}/status`, { status: 'confirmed' })
   assert.equal(again.status, 400)
-  assert.equal((await Product.findById(product._id)).stock, 7, 'no double deduction')
+  assert.equal((await findProductById(product._id)).stock, 7, 'no double deduction')
 })
 
 suite('a status transition appends to the audit trail', async () => {
@@ -289,7 +283,7 @@ suite('a status transition appends to the audit trail', async () => {
   await put(`/api/orders/${created.body._id}/status`, { status: 'confirmed' })
   await put(`/api/orders/${created.body._id}/status`, { status: 'dispatched', note: 'Handed to rider' })
 
-  const stored = await Order.findById(created.body._id)
+  const stored = await findOrderById(created.body._id)
   assert.equal(stored.statusHistory.length, 3)
   assert.deepEqual(
     stored.statusHistory.map((h) => h.status),
@@ -310,7 +304,7 @@ suite('delivering sets the delivery flags', async () => {
     await put(`/api/orders/${created.body._id}/status`, { status })
   }
 
-  const stored = await Order.findById(created.body._id)
+  const stored = await findOrderById(created.body._id)
   assert.equal(stored.isDelivered, true)
   assert.ok(stored.deliveredAt)
 })
@@ -324,15 +318,15 @@ suite('a confirmation with insufficient stock changes nothing', async () => {
   })
 
   /* Another shopper takes the remaining stock in between. */
-  await Product.findByIdAndUpdate(product._id, { stock: 2 })
+  await updateProduct(product._id, { stock: 2 })
 
   const confirm = await put(`/api/orders/${created.body._id}/status`, { status: 'confirmed' })
 
   assert.equal(confirm.status, 409)
   assert.match(confirm.body.message, /Insufficient stock/)
-  assert.equal((await Product.findById(product._id)).stock, 2, 'stock must not go negative')
+  assert.equal((await findProductById(product._id)).stock, 2, 'stock must not go negative')
 
-  const stored = await Order.findById(created.body._id)
+  const stored = await findOrderById(created.body._id)
   assert.equal(stored.status, 'ordered', 'status must not advance')
 })
 

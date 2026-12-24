@@ -1,15 +1,23 @@
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
-import User from '../models/User.js'
+import {
+  createUser,
+  findUserByEmail,
+  findUserById,
+  findUserByResetToken,
+  updateUserProfile,
+  setUserPassword,
+  setResetToken,
+  comparePassword,
+  toPublicUser,
+} from '../repositories/users.js'
 import { generateToken } from '../utils/generateToken.js'
-import { env } from '../config/env.js'
 import { sendPasswordResetEmail } from '../utils/sendEmail.js'
 import {
   DUMMY_HASH,
   isLocked,
   recordFailedLogin,
   clearFailedLogins,
-  lockoutMinutesRemaining,
 } from '../utils/loginLockout.js'
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hour
@@ -34,25 +42,24 @@ function clearTokenCookie(res) {
 
 export const register = async (req, res) => {
   const { name, email, password } = req.body
-  const exists = await User.findOne({ email })
+  const exists = await findUserByEmail(email)
   if (exists) return res.status(400).json({ message: 'Email already in use' })
 
-  const user = await User.create({ name, email, password })
+  const user = await createUser({ name, email, password })
   const token = generateToken(user._id, user.role, user.tokenVersion)
   setTokenCookie(res, token)
-  res.status(201).json({ user })
+  res.status(201).json({ user: toPublicUser(user) })
 }
 
 export const login = async (req, res) => {
   const { email, password } = req.body
-  const user = await User.findOne({ email })
+  const user = await findUserByEmail(email)
 
   /* Compared even when no user matched, against a hash of a value nobody
      knows. `if (!user || …)` short-circuits, so a missing account returned
-     measurably faster than a wrong password — an enumeration oracle that needs
-     no rate limit to exploit. */
+     measurably faster than a wrong password — an enumeration oracle. */
   const passwordMatches = await (user
-    ? user.comparePassword(password)
+    ? comparePassword(password, user.password)
     : bcrypt.compare(password, DUMMY_HASH))
 
   if (!user || !passwordMatches) {
@@ -70,7 +77,7 @@ export const login = async (req, res) => {
 
   const token = generateToken(user._id, user.role, user.tokenVersion)
   setTokenCookie(res, token)
-  res.json({ user })
+  res.json({ user: toPublicUser(user) })
 }
 
 export const logout = async (req, res) => {
@@ -79,24 +86,24 @@ export const logout = async (req, res) => {
 }
 
 export const getProfile = async (req, res) => {
-  const user = await User.findById(req.user.id)
-  res.json(user)
+  const user = await findUserById(req.user.id)
+  res.json(toPublicUser(user))
 }
 
 export const updateProfile = async (req, res) => {
   const { name, email } = req.body
-  const user = await User.findById(req.user.id)
+  const user = await findUserById(req.user.id)
   if (!user) return res.status(404).json({ message: 'User not found' })
 
   if (email && email !== user.email) {
-    const exists = await User.findOne({ email })
-    if (exists) return res.status(400).json({ message: 'Email already in use' })
-    user.email = email
+    const exists = await findUserByEmail(email)
+    if (exists && exists._id !== user._id) {
+      return res.status(400).json({ message: 'Email already in use' })
+    }
   }
-  if (name) user.name = name
 
-  await user.save()
-  res.json(user)
+  const updated = await updateUserProfile(user._id, { name, email })
+  res.json(toPublicUser(updated))
 }
 
 export const changePassword = async (req, res) => {
@@ -108,27 +115,23 @@ export const changePassword = async (req, res) => {
     return res.status(400).json({ message: 'New password must be at least 6 characters' })
   }
 
-  const user = await User.findById(req.user.id)
+  const user = await findUserById(req.user.id)
   if (!user) return res.status(404).json({ message: 'User not found' })
 
-  const isMatch = await user.comparePassword(currentPassword)
+  const isMatch = await comparePassword(currentPassword, user.password)
   if (!isMatch) return res.status(400).json({ message: 'Current password is incorrect' })
 
-  user.password = newPassword
-  /* Any outstanding reset link is void once the password changes. */
-  user.resetPasswordToken = undefined
-  user.resetPasswordExpires = undefined
-  /* Retire tokens issued before this change, including the caller's. */
-  user.tokenVersion += 1
-  await user.save()
+  /* setUserPassword bumps token_version (retires every token including the
+     caller's) and clears any outstanding reset link. */
+  await setUserPassword(user._id, newPassword)
   clearTokenCookie(res)
   res.json({ message: 'Password updated. Please sign in again.', reauth: true })
 }
 
 /**
  * Always responds 200 with the same message whether or not the address is
- * registered, so this endpoint cannot be used to discover which emails
- * have accounts.
+ * registered, so this endpoint cannot be used to discover which emails have
+ * accounts.
  */
 export const forgotPassword = async (req, res) => {
   const { email } = req.body
@@ -137,14 +140,15 @@ export const forgotPassword = async (req, res) => {
 
   if (!email) return res.json({ message: genericMessage })
 
-  const user = await User.findOne({ email: String(email).toLowerCase() })
+  const user = await findUserByEmail(email)
 
   if (user) {
     const rawToken = crypto.randomBytes(32).toString('hex')
-
-    user.resetPasswordToken = sha256(rawToken)
-    user.resetPasswordExpires = new Date(Date.now() + RESET_TOKEN_TTL_MS)
-    await user.save()
+    await setResetToken(
+      user._id,
+      sha256(rawToken),
+      new Date(Date.now() + RESET_TOKEN_TTL_MS),
+    )
 
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173'
     await sendPasswordResetEmail({
@@ -167,23 +171,12 @@ export const resetPassword = async (req, res) => {
     return res.status(400).json({ message: 'Reset token is required' })
   }
 
-  const user = await User.findOne({
-    resetPasswordToken: sha256(token),
-    resetPasswordExpires: { $gt: new Date() },
-  }).select('+resetPasswordToken +resetPasswordExpires')
-
+  const user = await findUserByResetToken(sha256(token))
   if (!user) {
     return res.status(400).json({ message: 'This reset link is invalid or has expired' })
   }
 
-  user.password = password
-  user.resetPasswordToken = undefined
-  user.resetPasswordExpires = undefined
-  /* Invalidate any session opened with the old password. */
-  user.tokenVersion += 1
-  await user.save()
-
-  /* Force re-authentication with the new credentials. */
+  await setUserPassword(user._id, password)
   clearTokenCookie(res)
   res.json({ message: 'Password has been reset. You can now sign in.', reauth: true })
 }

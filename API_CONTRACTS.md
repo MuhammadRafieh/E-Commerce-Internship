@@ -32,7 +32,7 @@ non-resource-shaped query.
 | Base URL | `/api` (dev proxy to `:5000`) |
 | Content type | `application/json` |
 | Auth | JWT in an `HttpOnly`, `SameSite=Strict` cookie |
-| IDs | MongoDB `ObjectId`, exposed as `_id` |
+| IDs | 24-char hex string (legacy MongoDB `ObjectId` preserved), exposed as `_id` |
 | Dates | ISO 8601 UTC |
 | Money | Number, rupees, no currency symbol in payloads |
 | Auth verbs | `protect` (any signed-in user), `adminOnly` (role `admin`) |

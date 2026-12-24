@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import mongoose from 'mongoose'
+import { pingDatabase } from '../config/db.js'
 
 /**
  * System readiness.
@@ -8,17 +8,15 @@ import mongoose from 'mongoose'
  * "is the deployable actually working?", which is what a hosting platform's
  * readiness probe calls and what you check before walking into a demo.
  *
- * Unauthenticated and deliberately cheap: a readiness probe must not depend on
- * the thing it is probing. No database query per collection, no external calls.
+ * Unauthenticated and deliberately cheap: one `SELECT 1`, no collection scans
+ * and no external calls.
  */
 const router = Router()
 
 const startedAt = Date.now()
 
-router.get('/', (req, res) => {
-  /* connection.readyState: 1 connected, 0 disconnected, 2 connecting,
-     3 disconnecting, 99 uninitialised. */
-  const dbReady = mongoose.connection.readyState === 1
+router.get('/', async (req, res) => {
+  const dbReady = await pingDatabase()
 
   const checks = {
     database: dbReady ? 'ok' : 'disconnected',

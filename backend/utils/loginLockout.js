@@ -1,6 +1,5 @@
 import crypto from 'crypto'
 import bcrypt from 'bcryptjs'
-import User from '../models/User.js'
 
 /**
  * Failed-login tracking and account lockout.

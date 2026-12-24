@@ -16,13 +16,17 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      # The assistant tests and the deploy check both need a live MongoDB.
-      mongo:
-        image: mongo:7
+      # Server tests use in-process PGlite; the AI coverage check and the
+      # optional migration script use this real PostgreSQL service.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ecommerce
         ports:
-          - 27017:27017
+          - 5432:5432
         options: >-
-          --health-cmd "mongosh --eval 'db.runCommand({ping:1})'"
+          --health-cmd "pg_isready -U postgres -d ecommerce"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -58,16 +62,21 @@ jobs:
       - name: Verify deployment surface
         run: npm run verify:deploy --prefix backend
 
+      - name: Seed database for AI coverage
+        run: npm run seed --prefix backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
+
       - name: Verify AI assistant coverage
         run: npm run test:ai --prefix backend
         env:
-          MONGO_URI: mongodb://localhost:27017/ecommerce
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
           JWT_SECRET: ci-only-not-a-real-secret
 
       - name: Unit and integration tests
         run: npm test --prefix backend
         env:
-          MONGO_URI: mongodb://localhost:27017/ecommerce
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
           JWT_SECRET: ci-only-not-a-real-secret
           NODE_ENV: test
 
@@ -83,7 +92,7 @@ jobs:
             exit 1
           fi
         env:
-          MONGO_URI: mongodb://localhost:27017/ecommerce
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
           JWT_SECRET: ci-only-not-a-real-secret
           NODE_ENV: test
 
@@ -105,12 +114,15 @@ jobs:
     needs: verify
 
     services:
-      mongo:
-        image: mongo:7
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ecommerce
         ports:
-          - 27017:27017
+          - 5432:5432
         options: >-
-          --health-cmd "mongosh --eval 'db.runCommand({ping:1})'"
+          --health-cmd "pg_isready -U postgres -d ecommerce"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -130,7 +142,7 @@ jobs:
       - name: Seed the database
         run: npm run seed --prefix backend
         env:
-          MONGO_URI: mongodb://localhost:27017/ecommerce
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
 
       # No GROQ_API_KEY on purpose. The assistant must answer without one — that
       # is the fallback path a reviewer should see, and CI should not depend on
@@ -148,7 +160,7 @@ jobs:
           echo "::error::server did not become ready in 30s"
           exit 1
         env:
-          MONGO_URI: mongodb://localhost:27017/ecommerce
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ecommerce
           JWT_SECRET: ci-only-not-a-real-secret
           NODE_ENV: test
 
