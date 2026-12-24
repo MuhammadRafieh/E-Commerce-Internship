@@ -25,7 +25,7 @@ import { connectTestDb, disconnectTestDb } from '../helpers/db.js'
 
 /* Module-load connection, not `before()`: the `skip` option is evaluated when
    each test is declared, which happens before any hook runs. */
-const ready = await connectTestDb()
+const ready = await connectTestDb('ecommerce_cache_test')
 const SKIP = ready ? false : 'MongoDB not available'
 
 let server

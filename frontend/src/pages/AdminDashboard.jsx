@@ -33,6 +33,9 @@ export default function AdminDashboard() {
   const [form, setForm] = useState(emptyProduct)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [failedImageIndices, setFailedImageIndices] = useState(new Set())
+  const [catImageLoadFailed, setCatImageLoadFailed] = useState(false)
+  const [failedCategoryImageIds, setFailedCategoryImageIds] = useState(new Set())
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
   const fileRef = useRef(null)
@@ -593,7 +596,24 @@ export default function AdminDashboard() {
                 <div className="flex flex-wrap gap-2 mb-3">
                   {form.images.map((url, idx) => (
                     <div key={idx} className="relative w-16 h-16 rounded-lg overflow-hidden bg-night-800 border border-night-700 group">
-                      <img src={url} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.style.display = 'none' }} />
+                      {failedImageIndices.has(idx) ? (
+                        <div className="w-full h-full flex items-center justify-center text-gray-500">
+                          <Package size={14} />
+                        </div>
+                      ) : (
+                        <img
+                          src={url}
+                          alt=""
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            setFailedImageIndices((prev) => {
+                              const next = new Set(prev)
+                              next.add(idx)
+                              return next
+                            })
+                          }}
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() => removeImage(idx)}
@@ -743,12 +763,18 @@ export default function AdminDashboard() {
           </form>
           {catImage && (
             <div className="mb-4 w-14 h-14 rounded-lg overflow-hidden bg-night-800 border border-night-700">
-              <img
-                src={catImage}
-                alt=""
-                className="w-full h-full object-cover"
-                onError={(e) => { e.target.style.display = 'none' }}
-              />
+              {catImageLoadFailed ? (
+                <div className="w-full h-full flex items-center justify-center text-gray-500">
+                  <Package size={14} />
+                </div>
+              ) : (
+                <img
+                  src={catImage}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  onError={() => setCatImageLoadFailed(true)}
+                />
+              )}
             </div>
           )}
 
@@ -756,7 +782,24 @@ export default function AdminDashboard() {
             {categories.map((cat) => (
               <div key={cat._id || cat.id} className="relative group rounded-xl overflow-hidden bg-night-800 border border-night-700">
                 <div className="aspect-[4/3] overflow-hidden">
-                  <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" onError={(e) => { e.target.style.display = 'none' }} />
+                  {failedCategoryImageIds.has(cat._id || cat.id) ? (
+                    <div className="w-full h-full flex items-center justify-center text-gray-500">
+                      <Package size={14} />
+                    </div>
+                  ) : (
+                    <img
+                      src={cat.image}
+                      alt={cat.name}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        setFailedCategoryImageIds((prev) => {
+                          const next = new Set(prev)
+                          next.add(cat._id || cat.id)
+                          return next
+                        })
+                      }}
+                    />
+                  )}
                 </div>
                 <div className="p-2 flex items-center justify-between gap-1">
                   <span className="text-xs font-medium text-gray-300 truncate">{cat.name}</span>

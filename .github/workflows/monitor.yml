@@ -1,0 +1,58 @@
+name: Health monitoring
+
+on:
+  # Probe the production health endpoint every 15 minutes.
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check production health
+        id: health
+        run: |
+          # PRODUCTION_URL must be set as a repository variable, e.g.
+          # https://ecommerce-internship.vercel.app
+          url="${{ vars.PRODUCTION_URL }}"
+          if [ -z "$url" ]; then
+            echo "::warning::PRODUCTION_URL variable not set — skipping health check"
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Strip trailing slash for consistent comparison.
+          url="${url%/}"
+          endpoint="$url/api/health"
+
+          echo "Probing $endpoint"
+
+          http_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$endpoint" || echo "000")
+          body=$(curl -s --max-time 10 "$endpoint" || true)
+
+          echo "HTTP $http_code"
+          echo "$body" || true
+
+          if [ "$http_code" = "200" ]; then
+            ok=$(echo "$body" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('ok', False))" 2>/dev/null || echo "false")
+            if [ "$ok" = "True" ]; then
+              echo "Production is healthy"
+              echo "healthy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          echo "::error::Production health check failed: HTTP $http_code"
+          echo "healthy=false" >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Alert on unhealthy
+        if: steps.health.outputs.healthy == 'false'
+        run: |
+          echo "::error::Production deployment is unhealthy — investigate immediately."
+          # If a Slack/Discord webhook is configured, post here:
+          # curl -X POST -H 'Content-type: application/json' \
+          #   --data '{"text":":warning: Production health check failed"}' \
+          #   ${{ secrets.HEALTH_ALERT_WEBHOOK }}

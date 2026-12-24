@@ -18,27 +18,35 @@ export const BACKEND_ROOT = resolve(here, '..', '..')
 
 dotenv.config({ path: resolve(BACKEND_ROOT, '.env') })
 
-/** Base URI with the database name replaced, so tests never touch dev data. */
-export const TEST_URI = () => {
+/** Base URI with the database name replaced, so tests never touch dev data.
+ *  Accepts an optional database name so parallel test files don't clobber
+ *  each other's data. */
+export const TEST_URI = (dbName = 'ecommerce_test') => {
   const base =
     process.env.MONGO_URI || 'mongodb://localhost:27017/ecommerce'
   const url = new URL(base)
-  url.pathname = '/ecommerce_test'
+  url.pathname = `/${dbName}`
   return url.toString()
 }
 
 let connected = false
+let connectedDb = ''
 
 /**
  * Connect once for the whole run. Returns false when Mongo is unavailable so
- * the caller can skip instead of erroring.
- */
-export const connectTestDb = async () => {
-  if (connected) return true
+ * the caller can skip instead of erroring. Each call with a different dbName
+ * reconnects to that database, so parallel test files are isolated. */
+export const connectTestDb = async (dbName = 'ecommerce_test') => {
+  if (connected && connectedDb === dbName) return true
+  if (connected) {
+    await mongoose.disconnect().catch(() => {})
+    connected = false
+  }
   mongoose.set('strictQuery', true)
   try {
-    await mongoose.connect(TEST_URI(), { serverSelectionTimeoutMS: 3000 })
+    await mongoose.connect(TEST_URI(dbName), { serverSelectionTimeoutMS: 3000 })
     connected = true
+    connectedDb = dbName
     return true
   } catch (err) {
     return false
@@ -50,6 +58,7 @@ export const disconnectTestDb = async () => {
   await mongoose.connection.dropDatabase().catch(() => {})
   await mongoose.disconnect().catch(() => {})
   connected = false
+  connectedDb = ''
 }
 
 export const db = () => mongoose.connection.db

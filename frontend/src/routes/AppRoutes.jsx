@@ -6,6 +6,7 @@ import ProtectedRoute from '../components/auth/ProtectedRoute'
 /* Pages are code-split so the initial bundle only carries what the first
    route needs. Layout/ProtectedRoute stay eager to keep the shell instant. */
 const Home = lazy(() => import('../pages/Home'))
+const LandingPage = lazy(() => import('../pages/LandingPage'))
 const Shop = lazy(() => import('../pages/Shop'))
 const ProductDetail = lazy(() => import('../pages/ProductDetail'))
 const Cart = lazy(() => import('../pages/Cart'))
@@ -30,7 +31,7 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/shop" element={<Shop />} />
         <Route path="/product/:id" element={<ProductDetail />} />
         <Route path="/cart" element={<Cart />} />

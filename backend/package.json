@@ -10,10 +10,12 @@
     "seed:force": "node seed.js --force",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:coverage": "node --experimental-test-coverage --test \"tests/**/*.test.js\"",
     "test:ai": "node scripts/ai-coverage.mjs",
     "smoke": "node scripts/smoke.mjs",
     "demo": "node scripts/demo.mjs",
-    "verify:deploy": "node scripts/verify-deployment.mjs"
+    "verify:deploy": "node scripts/verify-deployment.mjs",
+    "security:audit": "npm audit --audit-level=moderate"
   },
   "engines": {
     "node": ">=18.0.0"

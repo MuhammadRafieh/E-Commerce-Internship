@@ -23,8 +23,15 @@ export default function AdminOrders() {
 
   const fetchOrders = () => {
     setLoading(true)
-    orderService.getAll()
-      .then((res) => setOrders(res.data))
+    /* The admin list endpoint is paginated, so `res.data` is the envelope
+       { orders, page, pages, total }. Storing the envelope itself made
+       `orders.filter` throw on the next render and the ErrorBoundary replaced
+       the whole page with "Something went wrong".
+       limit=100 matches the server's per-page maximum: the page has no
+       pagination controls, so the default 20 would silently hide older orders
+       from an admin with no indication that anything was missing. */
+    orderService.getAll({ limit: 100 })
+      .then((res) => setOrders(res.data.orders || []))
       .catch((err) => setError(err.response?.data?.message || 'Failed to load orders'))
       .finally(() => setLoading(false))
   }

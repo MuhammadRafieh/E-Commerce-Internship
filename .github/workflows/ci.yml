@@ -71,6 +71,26 @@ jobs:
           JWT_SECRET: ci-only-not-a-real-secret
           NODE_ENV: test
 
+      # Coverage gate: fail CI if overall line coverage drops below 70%.
+      - name: Test coverage threshold
+        run: |
+          npm run test:coverage --prefix backend > /tmp/coverage.txt 2>&1 || true
+          coverage=$(grep 'all files' /tmp/coverage.txt | awk '{print $5}' | tr -d '%')
+          echo "Coverage: ${coverage}%"
+          if [ -z "$coverage" ] || awk "BEGIN {exit !($coverage < 70)}"; then
+            echo "::error::Coverage ${coverage:-unknown}% is below the 70% threshold"
+            cat /tmp/coverage.txt
+            exit 1
+          fi
+        env:
+          MONGO_URI: mongodb://localhost:27017/ecommerce
+          JWT_SECRET: ci-only-not-a-real-secret
+          NODE_ENV: test
+
+      # Static security scan: fail on moderate-or-above vulnerabilities.
+      - name: Security audit
+        run: npm run security:audit --prefix backend
+
       - name: Build frontend
         run: npm run build
 

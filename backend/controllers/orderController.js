@@ -120,7 +120,12 @@ export const getAllOrders = async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20))
 
   const [orders, total] = await Promise.all([
-    Order.find(filter).sort('-createdAt').skip((page - 1) * limit).limit(limit),
+    /* `user` is populated because the admin list renders the customer's name
+       and email and filters on both. Without it `order.user` is a bare ObjectId,
+       so every row read "Unknown" and a name/email search silently matched
+       nothing. Projecting name+email keeps the password hash out; a guest
+       order has `user: null` and stays null, which is correct. */
+    Order.find(filter).populate('user', 'name email').sort('-createdAt').skip((page - 1) * limit).limit(limit),
     Order.countDocuments(filter),
   ])
 

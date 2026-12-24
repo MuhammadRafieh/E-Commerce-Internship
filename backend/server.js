@@ -10,6 +10,7 @@ import { connectDB } from './config/db.js'
 import { corsOptions } from './config/cors.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { tenantResolver } from './middleware/tenant.js'
+import { nosqlSanitize, securityHeaders } from './middleware/security.js'
 import authRoutes from './routes/authRoutes.js'
 import productRoutes from './routes/productRoutes.js'
 import cartRoutes from './routes/cartRoutes.js'
@@ -65,6 +66,10 @@ app.use(cors(corsOptions))
 app.use(cookieParser())
 app.use(express.json())
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
+
+/* OWASP-aligned sanitization and security headers — before every route. */
+app.use(nosqlSanitize)
+app.use(securityHeaders)
 
 /* No-op unless MULTI_TENANT=true. Mounted before the routes so every handler
    can read req.tenant. */

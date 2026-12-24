@@ -15,7 +15,7 @@ import { connectTestDb, disconnectTestDb, clearCollection, testUser } from '../h
    The `skip` option below is evaluated when each test is *declared*, which
    happens before any hook runs — so the connection has to already be settled
    for the skip to be accurate. */
-const ready = await connectTestDb()
+const ready = await connectTestDb('ecommerce_auth_test')
 const SKIP = ready ? false : 'MongoDB not available'
 
 let User
@@ -131,9 +131,15 @@ test('rejects a password shorter than the schema minimum', { skip: SKIP }, async
 })
 
 test('rejects a duplicate email', { skip: SKIP }, async () => {
+  /* Ensure the unique email index is built before asserting it is enforced. */
+  await User.syncIndexes()
   const email = `dupe-${Date.now()}@example.com`
   await User.create(testUser({ email }))
-  await assert.rejects(() => User.create(testUser({ email })))
+  await assert.rejects(
+    () => User.create(testUser({ email })),
+    (err) => err.code === 11000 && err.message.includes('duplicate key'),
+    'duplicate email must be rejected with a unique-index error',
+  )
 })
 
 test('defaults to the user role and honours an explicit admin role', { skip: SKIP }, async () => {
