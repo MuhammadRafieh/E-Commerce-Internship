@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8">
+<title>Introduction - ShopAI Intelligent E-Commerce Platform</title>
+<style>
+@page { size: A4; margin: 2.54cm; }
+body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.6; color: #333; }
+h1 { color: #1a5276; font-size: 18pt; text-align: center; margin-bottom: 5px; }
+h2 { color: #2e86c1; font-size: 14pt; margin-top: 25px; border-bottom: 2px solid #aed6f1; padding-bottom: 5px; }
+.subtitle { text-align: center; color: #666; font-size: 11pt; margin-bottom: 20px; }
+.header { text-align: center; margin-bottom: 30px; border-bottom: 3px solid #1a5276; padding-bottom: 15px; }
+.header p { margin: 3px 0; font-size: 11pt; }
+.title-box { margin: 20px 0; text-align: center; }
+.title-box h2 { border: none; margin: 0; padding: 0; font-size: 16pt; color: #1a5276; }
+.title-box p { margin: 5px 0 0 0; font-size: 10pt; color: #666; }
+.section { margin-bottom: 20px; }
+.section-title { font-weight: bold; color: #1a5276; font-size: 12pt; margin-bottom: 8px; }
+p { margin: 8px 0; text-align: justify; }
+ol { margin-left: 22px; }
+ol li { margin-bottom: 7px; }
+ul { margin-left: 22px; }
+ul li { margin-bottom: 6px; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th { background-color: #1a5276; color: white; padding: 7px 10px; text-align: left; border: 1px solid #1a5276; font-size: 10pt; }
+td { padding: 7px 10px; border: 1px solid #ccc; font-size: 10pt; vertical-align: top; }
+tr:nth-child(even) td { background-color: #f0f6fb; }
+</style>
+</head>
+<body>
+
+<div class="header">
+<h1>Punjab Tianjin University of Technology</h1>
+<p><strong>Department:</strong> Department of Software Engineering Technology</p>
+<p><strong>Course:</strong> Technical Report Writing &mdash; Class Assignment</p>
+</div>
+
+<div class="title-box">
+<h2>ShopAI &mdash; Intelligent E-Commerce Platform with Local NLP Shopping Assistant</h2>
+<p><strong>SUBJECT OF THE INTRODUCTION:</strong> Introduction &mdash; Core Sections of a Computer Science Project</p>
+</div>
+
+<div class="section">
+<h2>1. Statement of the Problem</h2>
+
+<p>Small businesses and local retailers in Pakistan operate on thin margins and cannot
+absorb the licensing, hosting and per-query AI costs that global platforms such as
+Amazon and Daraz are built around. The result is a two-tier market: large retailers
+offer intelligent, frictionless shopping, while small vendors are left with static
+catalogues, manual order handling and no way to compete on customer experience.</p>
+
+<p>Even where an online storefront exists, the customer experience degrades at the point
+of discovery. Product search is almost universally implemented as a set of fixed filters
+&mdash; category dropdown, price range, brand checkbox. A shopper who does not already
+know the exact product name or the exact category cannot find anything. Describing what
+one wants &ldquo;in their own words&rdquo; &mdash; <em>&ldquo;something for my dad under
+2000&rdquo;</em> &mdash; returns nothing, because no field exists to hold that sentence.
+The shopper abandons the catalogue rather than translating their need into the
+vocabulary the filter expects.</p>
+
+<p>Recent AI shopping assistants address this, but they introduce three practical
+problems. First, they depend on external, paid language-model APIs (OpenAI, Claude, and
+similar providers), which imposes a recurring per-query cost that scales with traffic and
+places the vendor permanently dependent on a third party. Second, they generate replies
+generatively, so the assistant may describe a product that does not exist, quote an
+incorrect price, or recommend something out of stock &mdash; errors that are
+unacceptable in a transaction. Third, they are usually deployed only as a standalone chat
+widget rather than as an integrated part of a working commerce system with cart,
+checkout, payment and order management.</p>
+
+<p>Consequently, a genuine gap exists: there is no affordable, production-shaped e-commerce
+platform that pairs complete online retail functionality with a shopping assistant that
+runs entirely on local infrastructure, costs nothing per query, and is architecturally
+incapable of inventing a product or a price.</p>
+</div>
+
+<div class="section">
+<h2>2. Aim and Objectives</h2>
+
+<p><strong>Aim:</strong> To design, implement and evaluate a full-stack, serverless-ready
+e-commerce platform (ShopAI) that provides complete online retail functionality together
+with a natural-language shopping assistant grounded entirely in live database records,
+operating at zero marginal cost per query.</p>
+
+<p>The aim is pursued through the following objectives:</p>
+
+<ol>
+<li><strong>Requirements analysis and data modelling.</strong> Gather and validate
+functional and non-functional requirements from stakeholders, and produce the Software
+Requirements Specification (SRS), Software Requirements Design (SRD), Entity-Relationship
+Diagram (ERD), use-case descriptions and sequence diagrams that govern the build.</li>
+
+<li><strong>Backend API construction.</strong> Implement a RESTful API on Node.js and
+Express with MongoDB as the persistence layer via Mongoose, covering user
+authentication, product and category management, cart, order processing, coupons and
+sales analytics &mdash; with role-based access control separating customer and
+administrator capabilities.</li>
+
+<li><strong>Frontend storefront and administration interface.</strong> Build a responsive
+React single-page application covering the home page, product listing and product detail
+views, cart, checkout, order tracking, and a complete administrative panel for products,
+categories, orders, coupons and sales reporting.</li>
+
+<li><strong>Local natural-language retrieval engine.</strong> Implement the core
+technical contribution: a self-contained NLP pipeline that performs intent and entity
+parsing, filters the catalogue by hard constraints, ranks results using BM25 with field
+weighting, and corrects spelling errors through fuzzy matching &mdash; with no external
+API call at any stage.</li>
+
+<li><strong>Payment integration and security hardening.</strong> Integrate card and mobile
+wallet payment gateways, and enforce server-authoritative pricing, input validation,
+rate limiting, hardened session management and secure cookie handling so that financial
+data cannot be manipulated from the client.</li>
+
+<li><strong>Verification and deployment.</strong> Establish automated unit and integration
+test coverage, an end-to-end smoke test, and a continuous-integration pipeline, then
+deploy the platform in a serverless configuration.</li>
+</ol>
+</div>
+
+<div class="section">
+<h2>3. Proposed Solution</h2>
+
+<p>ShopAI is proposed as a three-tier, containerised web application &mdash; a React
+single-page frontend, an Express REST API, and a MongoDB document store &mdash; integrated
+with payment gateways and prepared for serverless deployment.</p>
+
+<p>The distinguishing feature of the proposed solution is its shopping assistant, whose
+operation is deliberately decomposed so that each stage has a single, verifiable
+responsibility:</p>
+
+<table>
+<tr><th style="width:22%">Stage</th><th style="width:26%">Performed by</th><th>Responsibility</th></tr>
+<tr><td>Understand</td><td>Local intent and entity parser</td><td>Extract price ranges, category, stock and discount constraints, and search keywords from free-form text.</td></tr>
+<tr><td>Retrieve</td><td>Local BM25 ranker</td><td>Determine <em>which products exist</em> by filtering the catalogue on hard constraints and ranking the remainder by weighted textual relevance.</td></tr>
+<tr><td>Correct</td><td>Local fuzzy matcher</td><td>Repair spelling errors against the catalogue vocabulary so that misspelled queries still resolve.</td></tr>
+<tr><td>Respond</td><td>Templates (optional LLM rephrasing)</td><td>Compose the reply strictly from rows already retrieved. An optional language model may reword this answer, but never selects or invents the products.</td></tr>
+</table>
+
+<p>Because product selection and ranking are executed locally against the database and the
+model layer is confined to rephrasing, the assistant is <em>architecturally</em> prevented
+from hallucinating: there is no generative step in the selection path, and every product
+identifier, name, price and rating rendered to the user originates from a real database
+record. If a query matches nothing, the assistant states what was missing and widens the
+search explicitly rather than producing a plausible-sounding fabrication.</p>
+
+<p>Three configurable operating modes are supported. In <strong>phrase</strong> mode
+(default) the local engine answers and the model merely improves phrasing. In
+<strong>select</strong> mode the model chooses which products from a ranked candidate pool
+to display, with every returned identifier validated against that pool. In
+<strong>api</strong> mode the model handles intent and selection directly from the full
+catalogue. Every failure path &mdash; absent key, rate limit, timeout, network error &mdash;
+degrades to the local engine, so the assistant remains functional even when the external
+provider is unavailable.</p>
+
+<p>The platform additionally applies a set of design decisions that address the financial
+and security weaknesses identified above. Prices are computed exclusively on the server
+from database rows; the client-supplied total is discarded, making price tampering on the
+checkout endpoint structurally impossible. Sessions are invalidated immediately on
+password change through a token-version claim, so a stolen token is retired at once rather
+than remaining valid for its full lifetime. Rate limiting is distributed through shared
+Redis counters so that it remains effective under serverless cold starts.</p>
+</div>
+
+<div class="section">
+<h2>4. Scope and Limitations</h2>
+
+<p><strong>Scope.</strong> The system is a web-based e-commerce application intended for
+retailers operating a single online storefront, and for end customers browsing and
+purchasing from it. The functional scope comprises: product catalogue browsing with
+search, filtering and sorting; product detail presentation; a persistent shopping cart;
+guest and registered checkout; payment through card and mobile wallet gateways; customer
+accounts with registration, login, profile management and password reset; order history
+and order-status tracking; an administrator panel for catalogue, order and coupon
+management; sales analytics reporting; and the natural-language shopping assistant. The
+platform targets modern web browsers on desktop, tablet and mobile through a responsive
+design, is implemented in JavaScript throughout, and is configured for serverless
+deployment.</p>
+
+<p><strong>Limitations.</strong> The following constraints are acknowledged explicitly:</p>
+
+<ul>
+<li><strong>Local retrieval is domain-specific.</strong> The assistant is tuned for
+retail search, not open-ended conversation. It declines out-of-scope questions by design
+and its default replies are templated, so phrasing is predictable across similar
+questions.</li>
+<li><strong>Image uploads are not durable in the serverless target.</strong> The upload
+endpoint writes to the local filesystem, which is read-only on the intended deployment
+platform. Object storage must be substituted before uploads can be relied upon in
+production.</li>
+<li><strong>Rate limiting degrades open.</strong> Should the shared Redis store become
+unreachable, throttling is bypassed so that customers are not locked out of signing in.
+This is a deliberate availability trade-off accepting reduced protection.</li>
+<li><strong>Reduced grounding guarantee in API mode.</strong> When the external model
+answers directly, the guarantee that every product mentioned in prose exists in the
+catalogue rests on prompt construction plus identifier validation rather than on local
+enforcement.</li>
+<li><strong>Single-tenant by design.</strong> Multi-tenancy scaffolding exists but no
+tenant isolation is currently exercised by any query.</li>
+<li><strong>Demonstration-scale catalogue and payment volume.</strong> Seed data and load
+figures reflect an evaluation dataset, not production transaction throughput.</li>
+<li><strong>No native mobile client.</strong> Responsiveness is achieved through the web
+interface; no dedicated Android or iOS application is provided.</li>
+</ul>
+</div>
+
+<div class="section">
+<h2>5. Significance of the Study</h2>
+
+<p>This work carries practical and academic value across several audiences.</p>
+
+<p>For <strong>small businesses and independent retailers</strong>, the central benefit is
+economic. Because product retrieval runs entirely on local infrastructure, the operating
+cost of intelligent search does not grow with query volume. A retailer is not billed per
+customer question, and the platform remains viable at the transaction volumes typical of a
+small enterprise &mdash; a constraint that currently excludes such vendors from AI-assisted
+commerce altogether.</p>
+
+<p>For <strong>end customers</strong>, the system removes the vocabulary barrier between
+intent and catalogue. A shopper may describe a need naturally rather than learning the
+store's category taxonomy, and receives answers grounded in live inventory. The absence of
+hallucination is equally significant: a shopper is never shown a product the store does not
+stock, at a price it does not charge.</p>
+
+<p>For <strong>administrators</strong>, the platform consolidates catalogue maintenance,
+order processing, status advancement with stock deduction, coupon administration and sales
+analytics into a single authenticated interface, replacing fragmented manual workflows.</p>
+
+<p>For <strong>students and researchers</strong>, the project demonstrates a grounded
+retrieval architecture in which correctness is obtained by structural separation of
+concerns &mdash; local deterministic retrieval for what is true, optional generative
+modelling for how the answer reads &mdash; rather than by attempting to constrain a language
+model through prompting alone. The accompanying automated test suite, smoke test and
+continuous-integration pipeline further illustrate engineering practices transferable beyond
+the project itself.</p>
+</div>
+
+<div class="section">
+<h2>6. Organization of the Document</h2>
+
+<p>The remainder of this report is organised into the following chapters:</p>
+
+<table>
+<tr><th style="width:30%">Chapter</th><th>Coverage</th></tr>
+<tr><td><strong>Chapter 1: Introduction</strong></td><td>The present chapter: problem definition, aim and objectives, proposed solution, scope, significance and document structure.</td></tr>
+<tr><td><strong>Chapter 2: Literature Review</strong></td><td>Survey of existing e-commerce architectures, recommendation and conversational-search techniques, and the current state of retrieval-augmented and grounded language-model systems, with identification of the gap this project addresses.</td></tr>
+<tr><td><strong>Chapter 3: System Analysis and Design</strong></td><td>Requirements gathering and specification (SRS/SRD), data modelling through the Entity-Relationship Diagram, architectural and structural design, sequence and use-case diagrams, and interface wireframes.</td></tr>
+<tr><td><strong>Chapter 4: System Implementation</strong></td><td>Implementation of the backend API and data models, the React storefront and administrative panel, the local NLP retrieval engine, payment integration, and the security mechanisms applied.</td></tr>
+<tr><td><strong>Chapter 5: Testing and Quality Assurance</strong></td><td>Test strategy and automated unit, integration and end-to-end suites, evaluation of retrieval quality and assistant behaviour, performance observations, and defect analysis.</td></tr>
+<tr><td><strong>Chapter 6: Conclusion and Future Work</strong></td><td>Summary of findings against the stated objectives, evaluation of the system against its requirements, acknowledged limitations, and directions for future enhancement.</td></tr>
+<tr><td><strong>References and Appendices</strong></td><td>Bibliographic references, API and environment documentation, and supporting technical appendices.</td></tr>
+</table>
+</div>
+
+</body>
+</html>
