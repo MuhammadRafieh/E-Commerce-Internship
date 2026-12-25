@@ -8,11 +8,14 @@ import {
   updateUserProfile,
   setUserPassword,
   setResetToken,
+  hashPassword,
   comparePassword,
   toPublicUser,
 } from '../repositories/users.js'
+import { query } from '../config/db.js'
+import { isNeonAuthConfigured, verifyNeonAuthToken } from '../config/neonAuth.js'
 import { generateToken } from '../utils/generateToken.js'
-import { sendPasswordResetEmail } from '../utils/sendEmail.js'
+import { sendPasswordResetEmail, sendOtpEmail } from '../utils/sendEmail.js'
 import {
   DUMMY_HASH,
   isLocked,
@@ -21,6 +24,8 @@ import {
 } from '../utils/loginLockout.js'
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hour
+const OTP_TTL_MS = 10 * 60 * 1000 // 10 minutes
+const OTP_MAX_ATTEMPTS = 5
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex')
 
@@ -49,6 +54,164 @@ export const register = async (req, res) => {
   const token = generateToken(user._id, user.role, user.tokenVersion)
   setTokenCookie(res, token)
   res.status(201).json({ user: toPublicUser(user) })
+}
+
+/**
+ * Step 1 of OTP registration: validate details, store hashed password +
+ * hashed 6-digit OTP in `registration_otps`, and email the OTP.
+ */
+export const requestRegistrationOtp = async (req, res) => {
+  const { name, email, password } = req.body || {}
+  const cleanName = String(name || '').trim()
+  const cleanEmail = String(email || '').trim().toLowerCase()
+
+  if (!cleanName || !cleanEmail || !password) {
+    return res.status(400).json({ message: 'Name, email, and password are required' })
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ message: 'Password must be at least 6 characters' })
+  }
+
+  const exists = await findUserByEmail(cleanEmail)
+  if (exists) return res.status(400).json({ message: 'Email already in use' })
+
+  const otp = String(crypto.randomInt(100000, 1000000))
+  const passwordHash = await hashPassword(String(password))
+  const otpHash = sha256(otp)
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS)
+
+  await query(
+    `INSERT INTO registration_otps (email, name, password_hash, otp_hash, expires_at, attempts, created_at)
+     VALUES ($1, $2, $3, $4, $5, 0, now())
+     ON CONFLICT (email) DO UPDATE SET
+       name = EXCLUDED.name,
+       password_hash = EXCLUDED.password_hash,
+       otp_hash = EXCLUDED.otp_hash,
+       expires_at = EXCLUDED.expires_at,
+       attempts = 0,
+       created_at = now()`,
+    [cleanEmail, cleanName, passwordHash, otpHash, expiresAt],
+  )
+
+  const mailResult = await sendOtpEmail({ to: cleanEmail, name: cleanName, otp })
+
+  res.json({
+    message: mailResult.delivered
+      ? 'Verification OTP sent to your email.'
+      : 'Verification OTP generated. Configure SMTP_* env vars to deliver emails in production.',
+    email: cleanEmail,
+    expiresInMinutes: 10,
+  })
+}
+
+/**
+ * Step 2 of OTP registration: verify the 6-digit OTP and create the member.
+ */
+export const verifyRegistrationOtp = async (req, res) => {
+  const { email, otp } = req.body || {}
+  const cleanEmail = String(email || '').trim().toLowerCase()
+  const cleanOtp = String(otp || '').trim()
+
+  if (!cleanEmail || !/^\d{6}$/.test(cleanOtp)) {
+    return res.status(400).json({ message: 'Valid email and 6-digit OTP are required' })
+  }
+
+  const existing = await findUserByEmail(cleanEmail)
+  if (existing) {
+    await query('DELETE FROM registration_otps WHERE email = $1', [cleanEmail])
+    return res.status(400).json({ message: 'Email already registered. Please sign in.' })
+  }
+
+  const { rows } = await query(
+    'SELECT email, name, password_hash, otp_hash, expires_at, attempts FROM registration_otps WHERE email = $1',
+    [cleanEmail],
+  )
+  const record = rows[0]
+  if (!record) {
+    return res.status(400).json({ message: 'No pending verification found. Please request a new OTP.' })
+  }
+
+  if (new Date(record.expires_at).getTime() < Date.now()) {
+    await query('DELETE FROM registration_otps WHERE email = $1', [cleanEmail])
+    return res.status(400).json({ message: 'OTP has expired. Please request a new code.' })
+  }
+
+  if (record.attempts >= OTP_MAX_ATTEMPTS) {
+    await query('DELETE FROM registration_otps WHERE email = $1', [cleanEmail])
+    return res.status(429).json({ message: 'Too many invalid attempts. Please request a new OTP.' })
+  }
+
+  if (sha256(cleanOtp) !== record.otp_hash) {
+    await query('UPDATE registration_otps SET attempts = attempts + 1 WHERE email = $1', [cleanEmail])
+    return res.status(400).json({ message: 'Invalid verification code' })
+  }
+
+  /* Create member directly using the pre-hashed password. */
+  const id = crypto.randomBytes(12).toString('hex')
+  const { rows: createdRows } = await query(
+    `INSERT INTO users (id, name, email, password, role, token_version)
+     VALUES ($1, $2, $3, $4, 'user', 0)
+     RETURNING id, name, email, role, token_version, tenant_id, created_at, updated_at`,
+    [id, record.name, cleanEmail, record.password_hash],
+  )
+  await query('DELETE FROM registration_otps WHERE email = $1', [cleanEmail])
+
+  const row = createdRows[0]
+  const user = {
+    _id: row.id,
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    tokenVersion: row.token_version,
+    tenantId: row.tenant_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+  const token = generateToken(user._id, user.role, user.tokenVersion)
+  setTokenCookie(res, token)
+  res.status(201).json({ user })
+}
+
+/**
+ * Exchange a Neon Auth (Google / Gmail OAuth) EdDSA JWT for the app's
+ * standard HttpOnly session cookie, auto-provisioning the member if new.
+ */
+export const exchangeNeonAuthToken = async (req, res) => {
+  if (!isNeonAuthConfigured()) {
+    return res.status(503).json({ message: 'Google sign-in is not configured' })
+  }
+
+  const { token: neonToken } = req.body || {}
+  if (!neonToken) {
+    return res.status(400).json({ message: 'Token is required' })
+  }
+
+  let payload
+  try {
+    payload = await verifyNeonAuthToken(neonToken)
+  } catch {
+    return res.status(401).json({ message: 'Invalid or expired Google sign-in token' })
+  }
+
+  const email = payload.email ? String(payload.email).trim().toLowerCase() : ''
+  if (!email) {
+    return res.status(400).json({ message: 'Google account did not provide an email address' })
+  }
+
+  let user = await findUserByEmail(email)
+  if (!user) {
+    user = await createUser({
+      name: payload.name || email.split('@')[0],
+      email,
+      password: crypto.randomBytes(32).toString('hex'),
+      role: 'user',
+    })
+  }
+
+  const appToken = generateToken(user._id, user.role, user.tokenVersion)
+  setTokenCookie(res, appToken)
+  res.json({ user: toPublicUser(user) })
 }
 
 export const login = async (req, res) => {

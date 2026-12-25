@@ -1,6 +1,9 @@
 import { Router } from 'express'
 import {
   register,
+  requestRegistrationOtp,
+  verifyRegistrationOtp,
+  exchangeNeonAuthToken,
   login,
   logout,
   getProfile,
@@ -11,6 +14,7 @@ import {
 } from '../controllers/authController.js'
 import { protect } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
+import { getNeonAuthConfig } from '../config/neonAuth.js'
 import { authLimiter, passwordResetLimiter } from '../middleware/rateLimiter.js'
 import {
   registerSchema,
@@ -28,6 +32,9 @@ const router = Router()
    the client cannot attempt self-promotion, even to a handler that would
    currently ignore it. */
 router.post('/register', authLimiter, validate(registerSchema), register)
+router.post('/register/request-otp', authLimiter, requestRegistrationOtp)
+router.post('/register/verify-otp', authLimiter, verifyRegistrationOtp)
+router.post('/neon/exchange', authLimiter, exchangeNeonAuthToken)
 router.post('/login', authLimiter, validate(loginSchema), login)
 router.post('/logout', logout)
 router.get('/profile', protect, getProfile)
@@ -38,5 +45,10 @@ router.put('/password', protect, validate(updatePasswordSchema), changePassword)
    the login limiter must not lock a user out of recovering their account. */
 router.post('/forgot-password', passwordResetLimiter, validate(forgotPasswordSchema), forgotPassword)
 router.post('/reset-password/:token', passwordResetLimiter, validate(resetPasswordSchema), resetPassword)
+
+/* Public non-secret metadata for clients using Neon Auth (Managed Better Auth). */
+router.get('/neon/config', (_req, res) => {
+  res.json(getNeonAuthConfig())
+})
 
 export default router

@@ -10,7 +10,7 @@ export default function QuantitySelector({ value, onChange, min = 1, max = 99 })
   }
 
   return (
-    <div className="inline-flex items-center border border-night-600 rounded-lg overflow-hidden">
+    <div className="inline-flex self-start sm:self-auto items-center border border-night-600 rounded-lg overflow-hidden">
       <button
         onClick={decrement}
         disabled={value <= min}

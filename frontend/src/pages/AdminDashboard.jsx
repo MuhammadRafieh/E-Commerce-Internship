@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Pencil, Trash2, Plus, X, Search, Package, Upload, ChevronDown, Check, Percent } from '../components/ui/Icons'
+import { Pencil, Trash2, Plus, X, Search, Package, Upload, ChevronDown, Check, Percent, Shield } from '../components/ui/Icons'
 import { productService } from '../services/productService'
 import { categoryService } from '../services/categoryService'
 import api from '../services/api'
@@ -345,27 +345,34 @@ export default function AdminDashboard() {
           <h1 className="text-2xl sm:text-3xl font-bold text-white">Admin Dashboard</h1>
           <p className="text-sm text-gray-500 mt-1">Manage your product catalog</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/admin/sales"
-            className="inline-flex items-center gap-2 px-5 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
           >
             <Package size={18} />
             Sales
           </Link>
           <Link
             to="/admin/orders"
-            className="inline-flex items-center gap-2 px-5 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
           >
             <Package size={18} />
             Orders
           </Link>
           <Link
             to="/admin/coupons"
-            className="inline-flex items-center gap-2 px-5 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
           >
             <Percent size={18} />
             Coupons
+          </Link>
+          <Link
+            to="/admin/users"
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-night-700 text-gray-300 font-medium rounded-xl hover:bg-white/5 transition-colors active:scale-[0.97]"
+          >
+            <Shield size={18} />
+            Admins
           </Link>
           <button
             onClick={() => { resetForm(); setFormOpen(true) }}

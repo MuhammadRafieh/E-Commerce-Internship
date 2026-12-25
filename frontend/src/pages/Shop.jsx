@@ -247,7 +247,8 @@ export default function Shop() {
                 <select
                   value={sortBy}
                   onChange={(e) => updateParam('sort', e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-sm bg-night-800 border border-night-700 rounded-lg text-gray-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent cursor-pointer transition-shadow"
+                  style={{ backgroundImage: 'none' }}
+                  className="appearance-none [-webkit-appearance:none] [-moz-appearance:none] pl-3 pr-8 py-2 text-sm bg-night-800 border border-night-700 rounded-lg text-gray-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent cursor-pointer transition-shadow"
                 >
                   {sortOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>

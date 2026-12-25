@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Eye, EyeOff, LogIn } from '../components/ui/Icons'
 import { useAuth } from '../context/AuthContext'
+import GoogleSignInButton from '../components/auth/GoogleSignInButton'
 
 export default function Login() {
   const { login } = useAuth()
@@ -117,6 +118,17 @@ export default function Login() {
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="relative my-5">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-night-700" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-night-900 px-3 text-gray-500">or</span>
+          </div>
+        </div>
+
+        <GoogleSignInButton label="Continue with Gmail" />
 
         <p className="mt-6 text-center text-sm text-gray-500">
           Don&apos;t have an account?{' '}

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { pingDatabase } from '../config/db.js'
+import { isNeonAuthConfigured } from '../config/neonAuth.js'
 
 /**
  * System readiness.
@@ -20,6 +21,8 @@ router.get('/', async (req, res) => {
 
   const checks = {
     database: dbReady ? 'ok' : 'disconnected',
+    neonAuth: isNeonAuthConfigured() ? 'configured' : 'disabled',
+    neonBranch: process.env.NEON_BRANCH || null,
     uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
   }
 

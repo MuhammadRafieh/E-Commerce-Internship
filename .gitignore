@@ -32,3 +32,4 @@ convert_*.ps1
 # Word lock files, created when a .docx is open in Word.
 ~$*.docx
 ~$*.doc
+.neon

@@ -109,3 +109,30 @@ CREATE TABLE IF NOT EXISTS cart_items (
   price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (price >= 0),
   PRIMARY KEY (cart_id, product_id)
 );
+
+CREATE TABLE IF NOT EXISTS registration_otps (
+  email TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS admin_approval_requests (
+  id TEXT PRIMARY KEY,
+  request_type TEXT NOT NULL CHECK (request_type IN ('create_admin', 'promote_user')),
+  target_user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  password_hash TEXT,
+  requested_by_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+  requested_by_email TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ,
+  resolved_by_id TEXT REFERENCES users (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_approvals_status ON admin_approval_requests (status, created_at DESC);

@@ -26,6 +26,10 @@ export function AuthProvider({ children }) {
     setUser(res.data.user)
   }, [])
 
+  const applyAuthenticatedUser = useCallback((authenticatedUser) => {
+    setUser(authenticatedUser)
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await authService.logout()
@@ -39,7 +43,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, isAdmin, login, signup, logout }}
+      value={{ user, loading, isAdmin, login, signup, logout, applyAuthenticatedUser }}
     >
       {children}
     </AuthContext.Provider>

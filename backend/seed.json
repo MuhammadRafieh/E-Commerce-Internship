@@ -78,5 +78,130 @@
     "image": "https://images.unsplash.com/photo-1532012197267-da84d127e765?w=600&h=600&fit=crop",
     "rating": 4.9,
     "numReviews": 423
+  },
+  {
+    "name": "Mechanical Gaming Keyboard — RGB",
+    "price": 129.99,
+    "originalPrice": 159.99,
+    "description": "Compact 75% hot-swappable mechanical keyboard with tactile brown switches, per-key RGB backlighting, PBT double-shot keycaps, and detachable USB-C cable. Compatible with Windows, macOS, and Linux.",
+    "category": "electronics",
+    "stock": 38,
+    "image": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=600&h=600&fit=crop",
+    "rating": 4.7,
+    "numReviews": 184
+  },
+  {
+    "name": "Smart Fitness Watch Pro",
+    "price": 219.99,
+    "originalPrice": 249.99,
+    "description": "AMOLED smartwatch with built-in GPS, heart-rate and SpO2 monitoring, sleep tracking, 100+ workout modes, and 10-day battery life. Water resistant up to 5 ATM with interchangeable silicone strap.",
+    "category": "electronics",
+    "stock": 52,
+    "image": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&h=600&fit=crop",
+    "rating": 4.6,
+    "numReviews": 267
+  },
+  {
+    "name": "Classic Canvas Sneakers",
+    "price": 64.99,
+    "description": "Low-top everyday sneakers made with breathable organic canvas uppers, cushioned memory foam insoles, and vulcanized natural rubber outsoles. Lightweight and versatile for casual wear.",
+    "category": "fashion",
+    "stock": 94,
+    "image": "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&h=600&fit=crop",
+    "rating": 4.5,
+    "numReviews": 143
+  },
+  {
+    "name": "Polarized Aviator Sunglasses",
+    "price": 89.99,
+    "originalPrice": 110.00,
+    "description": "Lightweight brushed-metal frame aviator sunglasses with UV400 polarized lenses that eliminate glare. Includes microfiber pouch and crush-proof leatherette travel case.",
+    "category": "fashion",
+    "stock": 60,
+    "image": "https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=600&h=600&fit=crop",
+    "rating": 4.4,
+    "numReviews": 119
+  },
+  {
+    "name": "Modern Matte Desk Lamp",
+    "price": 48.99,
+    "description": "Adjustable architect-style LED desk lamp with three color temperatures, stepless dimming, touch controls, and a built-in USB charging port. Matte black powder-coated steel finish.",
+    "category": "home-living",
+    "stock": 41,
+    "image": "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600&h=600&fit=crop",
+    "rating": 4.6,
+    "numReviews": 87
+  },
+  {
+    "name": "Scented Soy Candle Trio",
+    "price": 39.99,
+    "description": "Hand-poured 100% natural soy wax candle set featuring Sandalwood & Amber, Eucalyptus Mint, and Vanilla Bean scents. Clean cotton wicks offer up to 35 hours of burn time per jar.",
+    "category": "home-living",
+    "stock": 75,
+    "image": "https://images.unsplash.com/photo-1602874801007-bd458bb1b8b6?w=600&h=600&fit=crop",
+    "rating": 4.8,
+    "numReviews": 215
+  },
+  {
+    "name": "Botanical Rosehip Face Oil",
+    "price": 36.99,
+    "description": "Cold-pressed organic rosehip seed oil enriched with vitamin E and squalane to nourish dry skin and support a natural glow. Vegan, cruelty-free, and packaged in UV-protective amber glass (30ml).",
+    "category": "beauty",
+    "stock": 88,
+    "image": "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=600&h=600&fit=crop",
+    "rating": 4.5,
+    "numReviews": 132
+  },
+  {
+    "name": "Luxury Matte Lipstick Set",
+    "price": 44.99,
+    "originalPrice": 58.00,
+    "description": "Four-piece velvet matte lipstick collection in universally flattering nude, berry, rose, and classic red shades. Infused with shea butter for comfortable, long-lasting wear.",
+    "category": "beauty",
+    "stock": 64,
+    "image": "https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=600&h=600&fit=crop",
+    "rating": 4.7,
+    "numReviews": 190
+  },
+  {
+    "name": "Insulated Stainless Water Bottle",
+    "price": 27.99,
+    "description": "Double-wall vacuum insulated 750ml bottle crafted from food-grade 18/8 stainless steel. Keeps drinks cold for 24 hours or hot for 12 hours. Leak-proof straw lid included.",
+    "category": "sports",
+    "stock": 140,
+    "image": "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=600&h=600&fit=crop",
+    "rating": 4.8,
+    "numReviews": 304
+  },
+  {
+    "name": "Adjustable Dumbbell Pair (20kg)",
+    "price": 179.99,
+    "originalPrice": 219.99,
+    "description": "Space-saving adjustable dumbbell set with quick-dial weight selection from 2kg to 10kg each. Contoured anti-slip knurled handles and durable molded storage trays.",
+    "category": "sports",
+    "stock": 22,
+    "image": "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?w=600&h=600&fit=crop",
+    "rating": 4.7,
+    "numReviews": 146
+  },
+  {
+    "name": "Design Systems Handbook",
+    "price": 41.99,
+    "description": "Practical guide to building scalable UI component libraries, design tokens, accessibility standards, and cross-team workflows. Softcover, 312 full-color illustrated pages.",
+    "category": "books",
+    "stock": 90,
+    "image": "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=600&h=600&fit=crop",
+    "rating": 4.6,
+    "numReviews": 94
+  },
+  {
+    "name": "Atomic Focus & Deep Work",
+    "price": 24.99,
+    "description": "Bestselling productivity guide on eliminating distractions, building sustainable daily habits, and mastering focused execution in a hyper-connected world. Paperback, 288 pages.",
+    "category": "books",
+    "stock": 165,
+    "image": "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=600&h=600&fit=crop",
+    "rating": 4.8,
+    "numReviews": 512
   }
 ]

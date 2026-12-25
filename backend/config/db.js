@@ -2,8 +2,9 @@ import pg from 'pg'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import './env.js'
 
-const { Pool } = pg
+const { Pool, Client } = pg
 
 const MAX_RETRIES = 3
 const RETRY_DELAY_MS = 5000
@@ -132,6 +133,19 @@ export const initSchema = async () => {
       if (isPglite()) {
         const client = await getPglite()
         await client.exec(sql)
+        return
+      }
+      /* Run DDL over Neon's direct (unpooled) connection when configured,
+         keeping normal query traffic on the pooled DATABASE_URL. */
+      const directUrl = process.env.DATABASE_URL_UNPOOLED
+      if (directUrl && directUrl !== rawUrl()) {
+        const client = new Client({ connectionString: directUrl })
+        await client.connect()
+        try {
+          await client.query(sql)
+        } finally {
+          await client.end().catch(() => {})
+        }
         return
       }
       await getPool().query(sql)

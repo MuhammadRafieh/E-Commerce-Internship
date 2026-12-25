@@ -1,12 +1,61 @@
+import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
-import { findAuthAccount } from '../repositories/users.js'
+import { isNeonAuthConfigured, verifyNeonAuthToken } from '../config/neonAuth.js'
+import {
+  createUser,
+  findAuthAccount,
+  findUserByEmail,
+} from '../repositories/users.js'
+
+const isEdDsaToken = (token) => {
+  try {
+    const [headerB64] = String(token).split('.')
+    if (!headerB64) return false
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'))
+    return header?.alg === 'EdDSA'
+  } catch {
+    return false
+  }
+}
 
 export const protect = async (req, res, next) => {
-  const token = req.cookies?.token || req.headers.authorization?.startsWith('Bearer ') && req.headers.authorization.split(' ')[1]
+  const token = req.cookies?.token || (req.headers.authorization?.startsWith('Bearer ') && req.headers.authorization.split(' ')[1])
 
   if (!token) {
     return res.status(401).json({ message: 'Not authorized' })
+  }
+
+  /* If the caller presents a Neon Auth EdDSA JWT, verify it against the
+     branch JWKS and resolve/provision the matching `public.users` account. */
+  if (isNeonAuthConfigured() && isEdDsaToken(token)) {
+    let neonPayload
+    try {
+      neonPayload = await verifyNeonAuthToken(token)
+    } catch {
+      return res.status(401).json({ message: 'Token invalid' })
+    }
+
+    const email = neonPayload.email ? String(neonPayload.email).toLowerCase() : null
+    if (!email) {
+      return res.status(401).json({ message: 'Neon Auth token missing email claim' })
+    }
+
+    try {
+      let user = await findUserByEmail(email)
+      if (!user) {
+        user = await createUser({
+          name: neonPayload.name || email.split('@')[0],
+          email,
+          password: crypto.randomBytes(32).toString('hex'),
+          role: 'user',
+        })
+      }
+      req.user = { id: user.id, role: user.role, authProvider: 'neon' }
+      return next()
+    } catch {
+      return res.status(401).json({ message: 'Not authorized' })
+    }
   }
 
   let decoded

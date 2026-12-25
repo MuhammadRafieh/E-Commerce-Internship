@@ -13,6 +13,7 @@ const Cart = lazy(() => import('../pages/Cart'))
 const Checkout = lazy(() => import('../pages/Checkout'))
 const Login = lazy(() => import('../pages/Login'))
 const Register = lazy(() => import('../pages/Register'))
+const AuthCallback = lazy(() => import('../pages/AuthCallback'))
 const ForgotPassword = lazy(() => import('../pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('../pages/ResetPassword'))
 const About = lazy(() => import('../pages/About'))
@@ -25,6 +26,7 @@ const AdminDashboard = lazy(() => import('../pages/AdminDashboard'))
 const AdminOrders = lazy(() => import('../pages/AdminOrders'))
 const AdminSalesDashboard = lazy(() => import('../pages/AdminSalesDashboard'))
 const AdminCoupons = lazy(() => import('../pages/AdminCoupons'))
+const AdminUsers = lazy(() => import('../pages/AdminUsers'))
 const NotFound = lazy(() => import('../pages/NotFound'))
 
 export default function AppRoutes() {
@@ -38,6 +40,7 @@ export default function AppRoutes() {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/about" element={<About />} />
@@ -79,6 +82,14 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute requireAdmin>
               <AdminCoupons />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute requireAdmin>
+              <AdminUsers />
             </ProtectedRoute>
           }
         />
