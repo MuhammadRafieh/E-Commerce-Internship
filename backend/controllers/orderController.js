@@ -12,7 +12,15 @@ import {
   setProductStock,
 } from '../repositories/products.js'
 import { findCouponByCode } from '../repositories/coupons.js'
+import { findUserById } from '../repositories/users.js'
 import { calculateOrder } from '../utils/pricing.js'
+import { sendOrderConfirmationEmail, sendOrderStatusEmail } from '../utils/sendEmail.js'
+import {
+  appendAuditEntry,
+  verifyOrderAuditChain,
+  buildWarrantyPayload,
+  parseAndVerifyWarrantyCode,
+} from '../utils/orderAudit.js'
 
 /**
  * Order creation.
@@ -69,15 +77,37 @@ const buildOrder = async ({ body, userId, guestEmail = null }) => {
     totalPrice,
     couponCode: usedCoupon?.code || null,
     status: 'ordered',
-    statusHistory: [{ status: 'ordered', note: '', timestamp: new Date() }],
+    statusHistory: appendAuditEntry([], {
+      orderId: 'pending',
+      status: 'ordered',
+      note: 'Order created',
+      timestamp: new Date(),
+      totalPrice,
+    }),
   })
 
-  return { ok: true, order }
+  // Re-chain the genesis entry with the persisted order ID
+  const oid = order.id || order._id
+  const chainedHistory = appendAuditEntry([], {
+    orderId: oid,
+    status: 'ordered',
+    note: 'Order created',
+    timestamp: order.createdAt || new Date(),
+    totalPrice,
+  })
+  const finalized = await updateOrder(oid, { statusHistory: chainedHistory })
+
+  return { ok: true, order: finalized || order }
 }
 
 export const createOrder = async (req, res) => {
   const result = await buildOrder({ body: req.validated, userId: req.user?.id || null })
   if (!result.ok) return res.status(result.status).json({ message: result.error })
+  if (req.user?.id) {
+    findUserById(req.user.id)
+      .then((u) => u?.email && sendOrderConfirmationEmail({ to: u.email, order: result.order }))
+      .catch(() => {})
+  }
   res.status(201).json(result.order)
 }
 
@@ -88,6 +118,9 @@ export const createGuestOrder = async (req, res) => {
     guestEmail: req.validated.guestEmail,
   })
   if (!result.ok) return res.status(result.status).json({ message: result.error })
+  if (req.validated.guestEmail) {
+    sendOrderConfirmationEmail({ to: req.validated.guestEmail, order: result.order }).catch(() => {})
+  }
   res.status(201).json(result.order)
 }
 
@@ -133,10 +166,13 @@ export const markOrderAsPaid = async (req, res) => {
     if (!order) return { status: 404, message: 'Order not found' }
     if (order.isPaid) return { status: 409, message: 'Order is already marked paid' }
 
-    const statusHistory = [
-      ...order.statusHistory,
-      { status: order.status, note: 'Marked paid', timestamp: new Date() },
-    ]
+    const statusHistory = appendAuditEntry(order.statusHistory, {
+      orderId: order.id || order._id,
+      status: order.status,
+      note: 'Marked paid',
+      timestamp: new Date(),
+      totalPrice: order.totalPrice,
+    })
     const updated = await updateOrder(
       order._id,
       { isPaid: true, paidAt: new Date(), statusHistory },
@@ -200,10 +236,13 @@ export const updateOrderStatus = async (req, res) => {
       }
     }
 
-    const statusHistory = [
-      ...order.statusHistory,
-      { status, note: note || '', timestamp: new Date() },
-    ]
+    const statusHistory = appendAuditEntry(order.statusHistory, {
+      orderId: order.id || order._id,
+      status,
+      note: note || '',
+      timestamp: new Date(),
+      totalPrice: order.totalPrice,
+    })
     const patch = { status, statusHistory }
     if (status === 'delivered') {
       patch.isDelivered = true
@@ -215,5 +254,70 @@ export const updateOrderStatus = async (req, res) => {
   })
 
   if (result.message) return res.status(result.status).json({ message: result.message })
+  ;(async () => {
+    try {
+      const ord = result.order
+      let recipient = ord.guestEmail || null
+      if (!recipient && ord.user) {
+        const u = await findUserById(typeof ord.user === 'string' ? ord.user : ord.user.id || ord.user._id)
+        recipient = u?.email || null
+      }
+      if (recipient) {
+        await sendOrderStatusEmail({ to: recipient, orderId: ord.id || ord._id, status, note })
+      }
+    } catch { /* non-blocking */ }
+  })()
   res.json(result.order)
+}
+
+/**
+ * GET /api/orders/:id/integrity
+ * Recomputes the SHA-256 hash chain for an order's lifecycle timeline.
+ */
+export const getOrderIntegrity = async (req, res) => {
+  const order = await findOrderById(req.params.id, { populateUser: true })
+  if (!order) return res.status(404).json({ message: 'Order not found' })
+
+  const isAdmin = req.user && req.user.role === 'admin'
+  const ownerId = order.user?._id?.toString() ?? null
+  if (!isAdmin && (!ownerId || ownerId !== req.user.id)) {
+    return res.status(403).json({ message: 'Not authorized' })
+  }
+
+  res.json(verifyOrderAuditChain(order))
+}
+
+/**
+ * GET /api/orders/:id/warranty
+ * Generates the signed Digital Warranty Passport for an order.
+ */
+export const getOrderWarranty = async (req, res) => {
+  const order = await findOrderById(req.params.id, { populateUser: true })
+  if (!order) return res.status(404).json({ message: 'Order not found' })
+
+  const isAdmin = req.user && req.user.role === 'admin'
+  const ownerId = order.user?._id?.toString() ?? null
+  if (!isAdmin && (!ownerId || ownerId !== req.user.id)) {
+    return res.status(403).json({ message: 'Not authorized' })
+  }
+
+  res.json(buildWarrantyPayload(order))
+}
+
+/**
+ * GET /api/orders/verify-warranty/:code (public QR verification)
+ * Verifies the HMAC signature and returns non-PII warranty coverage status.
+ */
+export const verifyWarrantyCode = async (req, res) => {
+  const orderId = parseAndVerifyWarrantyCode(req.params.code)
+  if (!orderId) {
+    return res.status(400).json({ authentic: false, message: 'Invalid or tampered warranty QR code' })
+  }
+
+  const order = await findOrderById(orderId)
+  if (!order) {
+    return res.status(404).json({ authentic: false, message: 'Order record not found' })
+  }
+
+  res.json(buildWarrantyPayload(order))
 }

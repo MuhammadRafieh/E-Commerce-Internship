@@ -20,6 +20,8 @@ const emptyProduct = {
   stock: '',
   image: '',
   images: [],
+  warrantyUnit: 'none',
+  warrantyValue: '0',
 }
 
 export default function AdminDashboard() {
@@ -224,6 +226,8 @@ export default function AdminDashboard() {
       stock: String(product.stock),
       image: product.image,
       images: product.images?.length ? [...product.images] : [product.image],
+      warrantyUnit: product.warrantyUnit || 'none',
+      warrantyValue: String(product.warrantyValue ?? 0),
     })
     setEditingId(product.id || product._id)
     setFormOpen(true)
@@ -258,6 +262,9 @@ export default function AdminDashboard() {
       stock: Number(form.stock),
       image: form.images[0] || form.image,
       images: form.images,
+      warrantyUnit: form.warrantyUnit || 'none',
+      warrantyValue:
+        form.warrantyUnit === 'none' ? 0 : Math.max(0, Math.floor(Number(form.warrantyValue) || 0)),
     }
 
     try {
@@ -559,6 +566,53 @@ export default function AdminDashboard() {
                   className="w-full px-3.5 py-2.5 border border-night-700 rounded-xl text-sm bg-night-950 text-gray-200 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-shadow"
                   placeholder="100"
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">Warranty</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select
+                    value={form.warrantyUnit}
+                    onChange={(e) => {
+                      const unit = e.target.value
+                      setForm({
+                        ...form,
+                        warrantyUnit: unit,
+                        warrantyValue: unit === 'none' ? '0' : form.warrantyValue === '0' ? '12' : form.warrantyValue,
+                      })
+                    }}
+                    className="w-full px-3.5 py-2.5 border border-night-700 rounded-xl text-sm bg-night-950 text-gray-200 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="none">No Warranty</option>
+                    <option value="months">Months</option>
+                    <option value="weeks">Weeks</option>
+                  </select>
+                  {form.warrantyUnit !== 'none' && (
+                    <input
+                      type="number"
+                      min="1"
+                      max="120"
+                      required
+                      value={form.warrantyValue}
+                      onChange={(e) => setForm({ ...form, warrantyValue: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-night-700 rounded-xl text-sm bg-night-950 text-gray-200 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder={form.warrantyUnit === 'months' ? 'e.g. 12' : 'e.g. 8'}
+                    />
+                  )}
+                </div>
+                {form.warrantyUnit === 'months' && Number(form.warrantyValue) > 0 && (
+                  <p className="text-xs text-primary-400 mt-1.5">
+                    Coverage: {Number(form.warrantyValue)} month{Number(form.warrantyValue) === 1 ? '' : 's'} (≈ {Math.round(Number(form.warrantyValue) * 4.345)} weeks)
+                  </p>
+                )}
+                {form.warrantyUnit === 'weeks' && Number(form.warrantyValue) > 0 && (
+                  <p className="text-xs text-primary-400 mt-1.5">
+                    Coverage: {Number(form.warrantyValue)} week{Number(form.warrantyValue) === 1 ? '' : 's'} (≈ {(Number(form.warrantyValue) / 4.345).toFixed(1)} months)
+                  </p>
+                )}
+                {form.warrantyUnit === 'none' && (
+                  <p className="text-xs text-gray-500 mt-1.5">No warranty included with this product.</p>
+                )}
               </div>
 
               <div>

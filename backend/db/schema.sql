@@ -45,9 +45,14 @@ CREATE TABLE IF NOT EXISTS products (
   rating NUMERIC(4, 2) NOT NULL DEFAULT 0 CHECK (rating >= 0 AND rating <= 5),
   num_reviews INTEGER NOT NULL DEFAULT 0 CHECK (num_reviews >= 0),
   tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  warranty_value INTEGER NOT NULL DEFAULT 0 CHECK (warranty_value >= 0),
+  warranty_unit TEXT NOT NULL DEFAULT 'none' CHECK (warranty_unit IN ('none', 'weeks', 'months')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty_value INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS warranty_unit TEXT NOT NULL DEFAULT 'none';
 
 CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
 CREATE INDEX IF NOT EXISTS idx_products_price ON products (price);
@@ -136,3 +141,17 @@ CREATE TABLE IF NOT EXISTS admin_approval_requests (
 );
 
 CREATE INDEX IF NOT EXISTS idx_admin_approvals_status ON admin_approval_requests (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  user_name TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (product_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews (product_id, created_at DESC);

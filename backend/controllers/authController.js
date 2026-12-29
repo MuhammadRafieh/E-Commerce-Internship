@@ -46,6 +46,14 @@ function clearTokenCookie(res) {
 }
 
 export const register = async (req, res) => {
+  /* In production, require email OTP verification (or Continue with Gmail) so
+     callers cannot bypass verification by hitting /api/auth/register directly. */
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({
+      message: 'Email OTP verification is required. Use /api/auth/register/request-otp and /api/auth/register/verify-otp, or Continue with Gmail.',
+    })
+  }
+
   const { name, email, password } = req.body
   const exists = await findUserByEmail(email)
   if (exists) return res.status(400).json({ message: 'Email already in use' })

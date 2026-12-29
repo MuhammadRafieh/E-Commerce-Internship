@@ -2,7 +2,7 @@ import { query } from '../config/db.js'
 import { newId, buildSet, asArray, parseJson } from './helpers.js'
 
 const COLUMNS =
-  'id, name, price, description, category, stock, original_price, image, images, rating, num_reviews, tags, created_at, updated_at'
+  'id, name, price, description, category, stock, original_price, image, images, rating, num_reviews, tags, warranty_value, warranty_unit, created_at, updated_at'
 
 export const shapeProduct = (row) => {
   if (!row) return null
@@ -20,6 +20,8 @@ export const shapeProduct = (row) => {
     rating: Number(row.rating),
     numReviews: row.num_reviews,
     tags: asArray(row.tags),
+    warrantyValue: Number(row.warranty_value ?? 0),
+    warrantyUnit: row.warranty_unit || 'none',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -40,11 +42,17 @@ export const createProduct = async (data, { q = null } = {}) => {
     rating = 0,
     numReviews = 0,
     tags = [],
+    warrantyValue = 0,
+    warrantyUnit = 'none',
   } = data
+  const normalizedUnit = ['weeks', 'months'].includes(warrantyUnit) && Number(warrantyValue) > 0
+    ? warrantyUnit
+    : 'none'
+  const normalizedValue = normalizedUnit === 'none' ? 0 : Math.max(0, Math.floor(Number(warrantyValue) || 0))
   const { rows } = await run(
     `INSERT INTO products
-       (id, name, price, description, category, stock, original_price, image, images, rating, num_reviews, tags)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb)
+       (id, name, price, description, category, stock, original_price, image, images, rating, num_reviews, tags, warranty_value, warranty_unit)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb, $13, $14)
      RETURNING ${COLUMNS}`,
     [
       id,
@@ -59,6 +67,8 @@ export const createProduct = async (data, { q = null } = {}) => {
       Number(rating || 0),
       Number(numReviews || 0),
       JSON.stringify(tags || []),
+      normalizedValue,
+      normalizedUnit,
     ],
   )
   return shapeProduct(rows[0])
@@ -96,6 +106,8 @@ export const updateProduct = async (id, patch) => {
     rating: 'rating',
     numReviews: 'num_reviews',
     tags: 'tags',
+    warrantyValue: 'warranty_value',
+    warrantyUnit: 'warranty_unit',
   }
   const updates = {}
   for (const [key, column] of Object.entries(map)) {
@@ -103,8 +115,16 @@ export const updateProduct = async (id, patch) => {
     if (key === 'images' || key === 'tags') updates[column] = JSON.stringify(patch[key] || [])
     else if (key === 'category') updates[column] = String(patch[key]).toLowerCase()
     else if (key === 'originalPrice') updates[column] = patch[key] === null || patch[key] === '' ? null : Number(patch[key])
+    else if (key === 'warrantyUnit') updates[column] = ['weeks', 'months'].includes(patch[key]) ? patch[key] : 'none'
+    else if (key === 'warrantyValue') updates[column] = Math.max(0, Math.floor(Number(patch[key]) || 0))
     else if (['price', 'stock', 'rating', 'numReviews'].includes(key)) updates[column] = Number(patch[key])
     else updates[column] = patch[key]
+  }
+  if (updates.warranty_unit === 'none' || updates.warranty_value === 0) {
+    if (patch.warrantyUnit === 'none' || patch.warrantyValue === 0 || patch.warrantyValue === '0') {
+      updates.warranty_unit = 'none'
+      updates.warranty_value = 0
+    }
   }
 
   const params = []

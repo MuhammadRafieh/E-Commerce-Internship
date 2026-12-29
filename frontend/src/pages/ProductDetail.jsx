@@ -13,6 +13,7 @@ import {
 import StarRating from '../components/ui/StarRating'
 import QuantitySelector from '../components/ui/QuantitySelector'
 import RecommendedProducts from '../components/common/RecommendedProducts'
+import ProductReviews from '../components/common/ProductReviews'
 import { useCart } from '../context/CartContext'
 import { productService } from '../services/productService'
 import { formatCurrency } from '../utils/formatCurrency'
@@ -140,16 +141,26 @@ export default function ProductDetail() {
 
           <p className="mt-6 text-gray-400 leading-relaxed">{product.description}</p>
 
-          <div className="mt-4 flex items-center gap-2 text-sm">
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
             {outOfStock ? (
               <span className="text-red-600 font-medium">Out of Stock</span>
             ) : (
               <>
-                <Check size={16} className="text-green-600" />
-                <span className="text-green-700 font-medium">In Stock</span>
-                <span className="text-gray-500 ml-1">({product.stock ?? product.countInStock} available)</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={16} className="text-green-600" />
+                  <span className="text-green-700 font-medium">In Stock</span>
+                  <span className="text-gray-500">({product.stock ?? product.countInStock} available)</span>
+                </span>
               </>
             )}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs border border-night-700 bg-night-900 text-gray-300">
+              <Shield size={13} className={product.warrantyUnit && product.warrantyUnit !== 'none' && product.warrantyValue > 0 ? 'text-primary-400' : 'text-gray-500'} />
+              {product.warrantyUnit === 'months' && product.warrantyValue > 0
+                ? `${product.warrantyValue} month${product.warrantyValue === 1 ? '' : 's'} warranty (≈ ${Math.round(product.warrantyValue * 4.345)} weeks)`
+                : product.warrantyUnit === 'weeks' && product.warrantyValue > 0
+                  ? `${product.warrantyValue} week${product.warrantyValue === 1 ? '' : 's'} warranty (≈ ${(product.warrantyValue / 4.345).toFixed(1)} months)`
+                  : 'No warranty'}
+            </span>
           </div>
 
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
@@ -202,6 +213,13 @@ export default function ProductDetail() {
           </div>
         </div>
       </div>
+
+      <ProductReviews
+        productId={id}
+        onSummaryChange={({ rating, numReviews }) =>
+          setProduct((prev) => (prev ? { ...prev, rating, numReviews } : prev))
+        }
+      />
 
       <RecommendedProducts productId={id} />
     </div>

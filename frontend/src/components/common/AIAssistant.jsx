@@ -80,6 +80,14 @@ export default function AIAssistant() {
     }
   }, [messages, open])
 
+  /* Keep the cursor in the typing box while chatting so users can type
+     back-to-back messages without clicking back into the input. */
+  useEffect(() => {
+    if (open && !sending) {
+      requestAnimationFrame(() => inputRef.current?.focus())
+    }
+  }, [open, sending])
+
   /* Close on Escape — expected of any dismissible overlay. */
   useEffect(() => {
     if (!open) return
@@ -304,7 +312,7 @@ export default function AIAssistant() {
                 onKeyDown={handleKeyDown}
                 placeholder="Ask about products..."
                 className="flex-1 px-4 py-2.5 text-sm border border-night-700 rounded-xl bg-night-950 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                disabled={sending}
+                autoComplete="off"
               />
               <button
                 onClick={() => handleSend()}

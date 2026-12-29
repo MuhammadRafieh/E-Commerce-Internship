@@ -19,6 +19,10 @@ const ResetPassword = lazy(() => import('../pages/ResetPassword'))
 const About = lazy(() => import('../pages/About'))
 const Contact = lazy(() => import('../pages/Contact'))
 const FAQs = lazy(() => import('../pages/FAQs'))
+const InfoPage = lazy(() => import('../pages/InfoPage'))
+const Wishlist = lazy(() => import('../pages/Wishlist'))
+const BundleBuilder = lazy(() => import('../pages/BundleBuilder'))
+const WarrantyPassport = lazy(() => import('../pages/WarrantyPassport'))
 const MyProfile = lazy(() => import('../pages/MyProfile'))
 const MyOrders = lazy(() => import('../pages/MyOrders'))
 const OrderSuccess = lazy(() => import('../pages/OrderSuccess'))
@@ -46,10 +50,21 @@ export default function AppRoutes() {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/faqs" element={<FAQs />} />
+        <Route path="/wishlist" element={<Wishlist />} />
+        <Route path="/bundles" element={<BundleBuilder />} />
+        <Route path="/verify-warranty/:code" element={<WarrantyPassport mode="verify" />} />
+        <Route path="/shipping" element={<InfoPage slug="shipping" />} />
+        <Route path="/size-guide" element={<InfoPage slug="size-guide" />} />
+        <Route path="/warranty" element={<InfoPage slug="warranty" />} />
+        <Route path="/careers" element={<InfoPage slug="careers" />} />
+        <Route path="/press" element={<InfoPage slug="press" />} />
+        <Route path="/privacy" element={<InfoPage slug="privacy" />} />
+        <Route path="/terms" element={<InfoPage slug="terms" />} />
 
         {/* Protected — require auth */}
         <Route path="/profile" element={<ProtectedRoute requireAdmin={false}><MyProfile /></ProtectedRoute>} />
         <Route path="/orders" element={<ProtectedRoute requireAdmin={false}><MyOrders /></ProtectedRoute>} />
+        <Route path="/warranty-card/:orderId" element={<ProtectedRoute requireAdmin={false}><WarrantyPassport mode="card" /></ProtectedRoute>} />
         <Route path="/order-success" element={<OrderSuccess />} />
 
         {/* Admin — protected */}

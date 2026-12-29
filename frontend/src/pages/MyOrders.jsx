@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Package, ShoppingBag, Calendar, ChevronRight, Check, X } from '../components/ui/Icons'
+import { Package, ShoppingBag, Calendar, ChevronRight, Check, X, Shield } from '../components/ui/Icons'
 import { orderService } from '../services/orderService'
 import { formatCurrency } from '../utils/formatCurrency'
 import { useAuth } from '../context/AuthContext'
@@ -20,6 +20,20 @@ export default function MyOrders() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [expanded, setExpanded] = useState(null)
+  const [integrityMap, setIntegrityMap] = useState({})
+  const [verifyingId, setVerifyingId] = useState(null)
+
+  const handleVerifyIntegrity = async (oid) => {
+    setVerifyingId(oid)
+    try {
+      const res = await orderService.getOrderIntegrity(oid)
+      setIntegrityMap((prev) => ({ ...prev, [oid]: res.data }))
+    } catch {
+      setIntegrityMap((prev) => ({ ...prev, [oid]: { error: 'Could not verify integrity' } }))
+    } finally {
+      setVerifyingId(null)
+    }
+  }
 
   useEffect(() => {
     if (!user) { navigate('/login', { replace: true }); return }
@@ -152,13 +166,62 @@ export default function MyOrders() {
                     </div>
                   )}
 
-                  {/* Payment info */}
-                    <div className="border-t border-night-700 pt-3 flex items-center gap-2 text-xs text-gray-500">
-                    <Check size={14} className={order.isPaid ? 'text-green-500' : 'text-gray-500'} />
-                    <span>{order.isPaid ? `Paid on ${new Date(order.paidAt).toLocaleDateString('en-PK')}` : 'Awaiting payment'}</span>
-                    <span className="text-gray-300 mx-1">|</span>
-                    <span>{order.paymentMethod}</span>
+                  {/* Payment info + Defense features: Integrity & Warranty Passport */}
+                  <div className="border-t border-night-700 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      <Check size={14} className={order.isPaid ? 'text-green-500' : 'text-gray-500'} />
+                      <span>{order.isPaid ? `Paid on ${new Date(order.paidAt).toLocaleDateString('en-PK')}` : 'Awaiting payment'}</span>
+                      <span className="text-gray-300 mx-1">|</span>
+                      <span>{order.paymentMethod}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleVerifyIntegrity(oid)}
+                        disabled={verifyingId === oid}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-primary-500/30 text-primary-300 hover:bg-primary-500/10 disabled:opacity-50 transition-colors"
+                      >
+                        <Shield size={13} />
+                        {verifyingId === oid ? 'Verifying...' : 'Verify Integrity'}
+                      </button>
+                      <Link
+                        to={`/warranty-card/${oid}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-600/20 border border-primary-500/40 text-primary-300 hover:bg-primary-600/30 transition-colors"
+                      >
+                        Warranty Passport
+                      </Link>
+                    </div>
                   </div>
+
+                  {integrityMap[oid] && (
+                    <div
+                      className={`px-4 py-3 rounded-xl border text-xs ${
+                        integrityMap[oid].valid
+                          ? 'bg-green-500/10 border-green-500/30 text-green-300'
+                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                      }`}
+                    >
+                      {integrityMap[oid].error ? (
+                        <span>{integrityMap[oid].error}</span>
+                      ) : integrityMap[oid].valid ? (
+                        <div className="space-y-1">
+                          <p className="font-semibold flex items-center gap-1.5">
+                            <Check size={14} />
+                            SHA-256 Order Chain Verified — Unaltered ({integrityMap[oid].chainedEntries}/{integrityMap[oid].chainLength} chained events)
+                          </p>
+                          {integrityMap[oid].latestHash && (
+                            <p className="font-mono text-[10px] text-green-200/80 break-all">
+                              Latest Hash: {integrityMap[oid].latestHash}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="font-semibold">
+                          Tampering detected at event #{integrityMap[oid].tamperedAt + 1}.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

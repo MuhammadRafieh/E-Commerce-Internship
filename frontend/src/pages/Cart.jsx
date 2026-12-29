@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { Trash2, ShoppingBag, ChevronLeft, Percent, Ticket, Shield } from '../components/ui/Icons'
 import QuantitySelector from '../components/ui/QuantitySelector'
@@ -44,16 +45,38 @@ export default function Cart() {
 
   if (items.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center">
-        <div className="w-20 h-20 bg-night-800 rounded-full flex items-center justify-center mx-auto mb-6">
-          <ShoppingBag size={36} className="text-gray-500" />
-        </div>
-        <h1 className="text-2xl font-bold text-white mb-2">Your cart is empty</h1>
-        <p className="text-gray-400 mb-8">Looks like you haven&apos;t added anything yet.</p>
+      <div className="max-w-7xl mx-auto px-4 py-16 sm:py-20 text-center">
+        <motion.div
+          animate={{ y: [0, -10, 0] }}
+          transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+          className="w-32 h-32 mx-auto mb-4 select-none"
+        >
+          <svg viewBox="0 0 160 160" className="w-full h-full drop-shadow-[0_12px_20px_rgba(22,163,74,0.25)]" aria-label="Empty cartoon shopping cart">
+            <rect x="30" y="54" width="100" height="72" rx="20" fill="#16a34a" stroke="#86efac" strokeWidth="4" />
+            <path d="M56 56 C56 28, 104 28, 104 56" fill="none" stroke="#4ade80" strokeWidth="9" strokeLinecap="round" />
+            <circle cx="62" cy="88" r="8" fill="#fff" />
+            <circle cx="63" cy="88" r="4" fill="#090b0a" />
+            <circle cx="98" cy="88" r="8" fill="#fff" />
+            <circle cx="97" cy="88" r="4" fill="#090b0a" />
+            <ellipse cx="48" cy="100" rx="6" ry="3.5" fill="#f472b6" opacity="0.55" />
+            <ellipse cx="112" cy="100" rx="6" ry="3.5" fill="#f472b6" opacity="0.55" />
+            <path d="M68 108 Q80 118 92 108" fill="none" stroke="#090b0a" strokeWidth="4" strokeLinecap="round" />
+            <motion.circle
+              cx="132" cy="36" r="8" fill="#fbbf24"
+              animate={{ scale: [0.85, 1.25, 0.85], opacity: [0.5, 1, 0.5] }}
+              transition={{ duration: 2, repeat: Infinity }}
+            />
+          </svg>
+        </motion.div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2">Your cart is feeling lonely!</h1>
+        <p className="text-sm sm:text-base text-gray-400 mb-8 max-w-md mx-auto">
+          Looks like you haven&apos;t added anything yet. Let&apos;s fill it up with something awesome.
+        </p>
         <Link
           to="/shop"
-          className="inline-flex items-center gap-2 px-6 py-3 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-700 transition-colors active:scale-[0.97]"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-500 transition-colors active:scale-[0.97] shadow-lg shadow-primary-600/20"
         >
+          <ShoppingBag size={18} />
           Continue Shopping
         </Link>
       </div>

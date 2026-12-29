@@ -188,3 +188,99 @@ export const sendAdminApprovalEmail = async ({
     return { delivered: false }
   }
 }
+
+/**
+ * Sends an order confirmation receipt after checkout. Never throws.
+ */
+export const sendOrderConfirmationEmail = async ({ to, order }) => {
+  if (!to || !order) return { delivered: false }
+  const { transporter, real } = buildTransporter()
+  const from = process.env.MAIL_FROM || 'no-reply@example.com'
+  const orderId = order.id || order._id
+
+  if (!real) {
+    console.warn(`[SMTP not configured — order confirmation logged for ${to} (${orderId})]`)
+    return { delivered: false, logged: true }
+  }
+
+  const itemLines = (order.items || [])
+    .map((it) => `• ${it.name} × ${it.quantity} — Rs ${Number(it.price).toFixed(2)}`)
+    .join('\n')
+  const itemRows = (order.items || [])
+    .map(
+      (it) =>
+        `<tr><td style="padding:6px 0">${it.name} × ${it.quantity}</td><td style="padding:6px 0;text-align:right">Rs ${(Number(it.price) * Number(it.quantity)).toFixed(2)}</td></tr>`,
+    )
+    .join('')
+
+  try {
+    await transporter.sendMail({
+      from,
+      to,
+      subject: `Order confirmed — #${String(orderId).slice(-6).toUpperCase()}`,
+      text: [
+        `Thank you for your order!`,
+        '',
+        `Order ID: ${orderId}`,
+        '',
+        itemLines,
+        '',
+        `Total: Rs ${Number(order.totalPrice).toFixed(2)}`,
+        '',
+        'We will email you again as soon as your order status updates.',
+      ].join('\n'),
+      html: `
+        <h2 style="color:#16a34a;margin-bottom:8px">Thank you for your order!</h2>
+        <p style="color:#444">Order ID: <strong>${orderId}</strong></p>
+        <table style="width:100%;max-width:480px;border-collapse:collapse;margin:16px 0;border-top:1px solid #eee;border-bottom:1px solid #eee">
+          ${itemRows}
+        </table>
+        <p style="font-size:16px"><strong>Total: Rs ${Number(order.totalPrice).toFixed(2)}</strong></p>
+        <p style="color:#666;font-size:13px">We will email you whenever your order status updates.</p>
+      `,
+    })
+    return { delivered: true }
+  } catch (err) {
+    console.error('[sendOrderConfirmationEmail] delivery failed:', err.message)
+    return { delivered: false }
+  }
+}
+
+/**
+ * Notifies a customer when an admin updates their order status. Never throws.
+ */
+export const sendOrderStatusEmail = async ({ to, orderId, status, note }) => {
+  if (!to || !orderId || !status) return { delivered: false }
+  const { transporter, real } = buildTransporter()
+  const from = process.env.MAIL_FROM || 'no-reply@example.com'
+  const label = String(status).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+
+  if (!real) {
+    console.warn(`[SMTP not configured — order status logged for ${to} (${orderId} -> ${status})]`)
+    return { delivered: false, logged: true }
+  }
+
+  try {
+    await transporter.sendMail({
+      from,
+      to,
+      subject: `Order update: ${label} — #${String(orderId).slice(-6).toUpperCase()}`,
+      text: [
+        `Your order status has been updated to: ${label}.`,
+        `Order ID: ${orderId}`,
+        note ? `Note: ${note}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      html: `
+        <h2 style="color:#16a34a;margin-bottom:8px">Order Status Update</h2>
+        <p>Order <strong>${orderId}</strong> is now: <strong>${label}</strong>.</p>
+        ${note ? `<p style="color:#555">Note: ${note}</p>` : ''}
+      `,
+    })
+    return { delivered: true }
+  } catch (err) {
+    console.error('[sendOrderStatusEmail] delivery failed:', err.message)
+    return { delivered: false }
+  }
+}
