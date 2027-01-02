@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { authService } from '../services/authService'
 import { useAuth } from '../context/AuthContext'
 
 export default function AuthCallback() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { applyAuthenticatedUser } = useAuth()
   const [error, setError] = useState(null)
 
@@ -12,21 +13,37 @@ export default function AuthCallback() {
     let active = true
     ;(async () => {
       try {
-        const cfgRes = await authService.getNeonConfig()
-        const baseUrl = cfgRes.data?.baseUrl?.replace(/\/+$/, '')
-        if (!cfgRes.data?.enabled || !baseUrl) {
-          throw new Error('Gmail sign-in is not configured.')
+        const params = new URLSearchParams(location.search)
+        const oauthError = params.get('error_description') || params.get('error')
+        if (oauthError) {
+          throw new Error(oauthError)
         }
 
-        const tokenRes = await fetch(`${baseUrl}/token`, {
-          credentials: 'include',
-        })
-        const tokenData = await tokenRes.json().catch(() => ({}))
-        if (!tokenRes.ok || !tokenData?.token) {
-          throw new Error('Could not complete Gmail sign-in. Please try again.')
+        const verifier = params.get('neon_auth_session_verifier')
+        let exchangeRes
+
+        if (verifier) {
+          // Server-to-server exchange avoids cross-origin third-party cookie blocks
+          exchangeRes = await authService.exchangeNeonVerifier(verifier)
+        } else {
+          // Fallback if browser already holds a Neon Auth cookie
+          const cfgRes = await authService.getNeonConfig()
+          const baseUrl = cfgRes.data?.baseUrl?.replace(/\/+$/, '')
+          if (!cfgRes.data?.enabled || !baseUrl) {
+            throw new Error('Gmail sign-in is not configured.')
+          }
+          const tokenRes = await fetch(`${baseUrl}/token`, {
+            credentials: 'include',
+          })
+          const tokenData = await tokenRes.json().catch(() => ({}))
+          if (!tokenRes.ok || !tokenData?.token) {
+            throw new Error(
+              'Could not complete Gmail sign-in. Your browser may have blocked third-party cookies — please try again.',
+            )
+          }
+          exchangeRes = await authService.exchangeNeonToken(tokenData.token)
         }
 
-        const exchangeRes = await authService.exchangeNeonToken(tokenData.token)
         if (!active) return
         applyAuthenticatedUser(exchangeRes.data.user)
         navigate('/', { replace: true })
@@ -39,7 +56,7 @@ export default function AuthCallback() {
     return () => {
       active = false
     }
-  }, [applyAuthenticatedUser, navigate])
+  }, [applyAuthenticatedUser, location.search, navigate])
 
   return (
     <section className="max-w-md mx-auto px-4 py-16 text-center">

@@ -182,27 +182,88 @@ export const verifyRegistrationOtp = async (req, res) => {
 }
 
 /**
- * Exchange a Neon Auth (Google / Gmail OAuth) EdDSA JWT for the app's
- * standard HttpOnly session cookie, auto-provisioning the member if new.
+ * Exchange a Neon Auth (Google / Gmail OAuth) verifier or EdDSA JWT for the
+ * app's standard first-party HttpOnly session cookie, auto-provisioning the
+ * member in `public.users` if new.
+ *
+ * Performing the `neon_auth_session_verifier` exchange server-to-server avoids
+ * browser third-party cookie blocking between the app domain and Neon Auth's
+ * hosted domain.
  */
 export const exchangeNeonAuthToken = async (req, res) => {
   if (!isNeonAuthConfigured()) {
     return res.status(503).json({ message: 'Google sign-in is not configured' })
   }
 
-  const { token: neonToken } = req.body || {}
-  if (!neonToken) {
-    return res.status(400).json({ message: 'Token is required' })
+  const { token: directToken, verifier } = req.body || {}
+  const baseUrl = process.env.NEON_AUTH_BASE_URL.replace(/\/+$/, '')
+  const origin = req.headers.origin || process.env.CLIENT_URL || 'http://localhost:5173'
+
+  let email = ''
+  let displayName = ''
+
+  if (verifier) {
+    try {
+      const sessionRes = await fetch(
+        `${baseUrl}/get-session?neon_auth_session_verifier=${encodeURIComponent(String(verifier))}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            Origin: origin,
+          },
+        },
+      )
+      const sessionData = await sessionRes.json().catch(() => null)
+      const setCookies = sessionRes.headers.getSetCookie?.() || []
+      const cookieHeader = setCookies.map((c) => c.split(';')[0]).join('; ')
+
+      // Prefer cryptographically verifying the EdDSA JWT from /token
+      if (cookieHeader) {
+        const tokenRes = await fetch(`${baseUrl}/token`, {
+          headers: {
+            Accept: 'application/json',
+            Origin: origin,
+            Cookie: cookieHeader,
+          },
+        })
+        const tokenData = await tokenRes.json().catch(() => null)
+        if (tokenRes.ok && tokenData?.token) {
+          const payload = await verifyNeonAuthToken(tokenData.token)
+          email = payload.email ? String(payload.email).trim().toLowerCase() : ''
+          displayName = payload.name || ''
+        }
+      }
+
+      // Fallback: trusted direct TLS response from Neon Auth /get-session
+      if (!email && sessionRes.ok && sessionData?.user?.email) {
+        email = String(sessionData.user.email).trim().toLowerCase()
+        displayName = sessionData.user.name || ''
+      }
+
+      if (!email) {
+        return res.status(401).json({
+          message: 'Could not verify Gmail sign-in session. Please try again.',
+        })
+      }
+    } catch (err) {
+      console.error('[exchangeNeonAuthToken] verifier exchange failed:', err.message)
+      return res.status(401).json({
+        message: 'Could not verify Gmail sign-in session. Please try again.',
+      })
+    }
+  } else if (directToken) {
+    let payload
+    try {
+      payload = await verifyNeonAuthToken(directToken)
+    } catch {
+      return res.status(401).json({ message: 'Invalid or expired Google sign-in token' })
+    }
+    email = payload.email ? String(payload.email).trim().toLowerCase() : ''
+    displayName = payload.name || ''
+  } else {
+    return res.status(400).json({ message: 'Verification code or token is required' })
   }
 
-  let payload
-  try {
-    payload = await verifyNeonAuthToken(neonToken)
-  } catch {
-    return res.status(401).json({ message: 'Invalid or expired Google sign-in token' })
-  }
-
-  const email = payload.email ? String(payload.email).trim().toLowerCase() : ''
   if (!email) {
     return res.status(400).json({ message: 'Google account did not provide an email address' })
   }
@@ -210,7 +271,7 @@ export const exchangeNeonAuthToken = async (req, res) => {
   let user = await findUserByEmail(email)
   if (!user) {
     user = await createUser({
-      name: payload.name || email.split('@')[0],
+      name: displayName || email.split('@')[0],
       email,
       password: crypto.randomBytes(32).toString('hex'),
       role: 'user',

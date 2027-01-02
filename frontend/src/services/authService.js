@@ -7,6 +7,7 @@ export const authService = {
   verifyRegistrationOtp: (data) => api.post('/auth/register/verify-otp', data),
   getNeonConfig: () => api.get('/auth/neon/config'),
   exchangeNeonToken: (token) => api.post('/auth/neon/exchange', { token }),
+  exchangeNeonVerifier: (verifier) => api.post('/auth/neon/exchange', { verifier }),
   logout: () => api.post('/auth/logout'),
   getProfile: () => api.get('/auth/profile'),
   updateProfile: (data) => api.put('/auth/profile', data),
