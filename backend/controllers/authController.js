@@ -182,6 +182,63 @@ export const verifyRegistrationOtp = async (req, res) => {
 }
 
 /**
+ * Rewrite Set-Cookie headers from Neon Auth so the browser stores them as
+ * first-party cookies on our own Vercel domain (preserving
+ * `__Secure-neon-auth.session_challenge` through the OAuth redirect).
+ */
+const rewriteSetCookiesForFirstParty = (setCookies = []) =>
+  setCookies.map((raw) =>
+    raw
+      .replace(/;\s*Domain=[^;]*/gi, '')
+      .replace(/;\s*SameSite=None/gi, '; SameSite=Lax'),
+  )
+
+/**
+ * Same-origin initiator for Google/Gmail OAuth. Calling Neon Auth
+ * server-to-server captures the `session_challenge` cookie and stores it on
+ * our own domain so the browser reliably sends it back on /auth/callback.
+ */
+export const startNeonSocialSignIn = async (req, res) => {
+  if (!isNeonAuthConfigured()) {
+    return res.status(503).json({ message: 'Google sign-in is not configured' })
+  }
+
+  const baseUrl = process.env.NEON_AUTH_BASE_URL.replace(/\/+$/, '')
+  const origin = req.headers.origin || process.env.CLIENT_URL || 'http://localhost:5173'
+  const callbackURL = req.body?.callbackURL || `${origin}/auth/callback`
+  const provider = req.body?.provider || 'google'
+
+  try {
+    const socialRes = await fetch(`${baseUrl}/sign-in/social`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Origin: origin,
+      },
+      body: JSON.stringify({ provider, callbackURL }),
+    })
+
+    const rawCookies = socialRes.headers.getSetCookie?.() || []
+    if (rawCookies.length) {
+      res.setHeader('Set-Cookie', rewriteSetCookiesForFirstParty(rawCookies))
+    }
+
+    const data = await socialRes.json().catch(() => ({}))
+    if (!socialRes.ok || !data?.url) {
+      return res.status(socialRes.status || 400).json({
+        message: data?.message || 'Unable to start Gmail sign-in right now.',
+      })
+    }
+
+    res.json({ url: data.url })
+  } catch (err) {
+    console.error('[startNeonSocialSignIn] failed:', err.message)
+    res.status(502).json({ message: 'Unable to connect to Gmail sign-in. Please try again.' })
+  }
+}
+
+/**
  * Exchange a Neon Auth (Google / Gmail OAuth) verifier or EdDSA JWT for the
  * app's standard first-party HttpOnly session cookie, auto-provisioning the
  * member in `public.users` if new.
@@ -204,12 +261,14 @@ export const exchangeNeonAuthToken = async (req, res) => {
 
   if (verifier) {
     try {
+      const forwardCookies = req.headers.cookie || ''
       const sessionRes = await fetch(
         `${baseUrl}/get-session?neon_auth_session_verifier=${encodeURIComponent(String(verifier))}`,
         {
           headers: {
             Accept: 'application/json',
             Origin: origin,
+            ...(forwardCookies ? { Cookie: forwardCookies } : {}),
           },
         },
       )
@@ -218,12 +277,13 @@ export const exchangeNeonAuthToken = async (req, res) => {
       const cookieHeader = setCookies.map((c) => c.split(';')[0]).join('; ')
 
       // Prefer cryptographically verifying the EdDSA JWT from /token
-      if (cookieHeader) {
+      if (cookieHeader || forwardCookies) {
+        const mergedCookie = [forwardCookies, cookieHeader].filter(Boolean).join('; ')
         const tokenRes = await fetch(`${baseUrl}/token`, {
           headers: {
             Accept: 'application/json',
             Origin: origin,
-            Cookie: cookieHeader,
+            Cookie: mergedCookie,
           },
         })
         const tokenData = await tokenRes.json().catch(() => null)
@@ -241,6 +301,7 @@ export const exchangeNeonAuthToken = async (req, res) => {
       }
 
       if (!email) {
+        console.error('[exchangeNeonAuthToken] /get-session failed:', sessionRes.status, JSON.stringify(sessionData))
         return res.status(401).json({
           message: 'Could not verify Gmail sign-in session. Please try again.',
         })

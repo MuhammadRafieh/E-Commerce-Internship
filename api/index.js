@@ -47,6 +47,7 @@ async function ensureDatabase() {
 }
 
 const app = express()
+app.set('trust proxy', 1)
 
 /* Stripe webhook — raw body BEFORE json middleware */
 if (stripe) {

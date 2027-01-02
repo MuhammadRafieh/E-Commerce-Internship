@@ -3,6 +3,7 @@ import {
   register,
   requestRegistrationOtp,
   verifyRegistrationOtp,
+  startNeonSocialSignIn,
   exchangeNeonAuthToken,
   login,
   logout,
@@ -34,6 +35,7 @@ const router = Router()
 router.post('/register', authLimiter, validate(registerSchema), register)
 router.post('/register/request-otp', authLimiter, requestRegistrationOtp)
 router.post('/register/verify-otp', authLimiter, verifyRegistrationOtp)
+router.post('/neon/social', authLimiter, startNeonSocialSignIn)
 router.post('/neon/exchange', authLimiter, exchangeNeonAuthToken)
 router.post('/login', authLimiter, validate(loginSchema), login)
 router.post('/logout', logout)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { authService } from '../../services/authService'
+import api from '../../services/api'
 
 export default function GoogleSignInButton({ label = 'Continue with Gmail' }) {
   const [loading, setLoading] = useState(false)
@@ -9,31 +9,20 @@ export default function GoogleSignInButton({ label = 'Continue with Gmail' }) {
     setError(null)
     setLoading(true)
     try {
-      const cfgRes = await authService.getNeonConfig()
-      const baseUrl = cfgRes.data?.baseUrl?.replace(/\/+$/, '')
-      if (!cfgRes.data?.enabled || !baseUrl) {
-        setError('Gmail sign-in is not configured yet.')
-        return
-      }
-
       const callbackURL = `${window.location.origin}/auth/callback`
-      const res = await fetch(`${baseUrl}/sign-in/social`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          provider: 'google',
-          callbackURL,
-        }),
+      const res = await api.post('/auth/neon/social', {
+        provider: 'google',
+        callbackURL,
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data?.url) {
-        setError(data?.message || 'Unable to start Gmail sign-in right now.')
+      if (!res.data?.url) {
+        setError('Unable to start Gmail sign-in right now.')
         return
       }
-      window.location.href = data.url
-    } catch {
-      setError('Unable to connect to Gmail sign-in. Please try again.')
+      window.location.href = res.data.url
+    } catch (err) {
+      setError(
+        err.response?.data?.message || 'Unable to connect to Gmail sign-in. Please try again.',
+      )
     } finally {
       setLoading(false)
     }
