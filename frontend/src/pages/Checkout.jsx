@@ -195,10 +195,26 @@ export default function Checkout() {
       }
 
       if (paymentMethod === 'cod') {
+        const codPayload = {
+          items: items.map((i) => ({
+            productId: String(i.product),
+            quantity: Number(i.quantity),
+          })),
+          shippingAddress: {
+            fullName: form.fullName.trim(),
+            address: form.address.trim(),
+            city: form.city.trim(),
+            postalCode: form.postalCode.trim(),
+            country: form.country || 'Pakistan',
+          },
+          paymentMethod: 'cod',
+          ...(coupon?.code ? { couponCode: coupon.code } : {}),
+          ...(!user ? { guestEmail: form.guestEmail.trim() } : {}),
+        }
         if (user) {
-          await orderService.create(payload)
+          await orderService.create(codPayload)
         } else {
-          await api.post('/orders/guest', payload)
+          await api.post('/orders/guest', codPayload)
         }
         clearCart()
         setSuccess(true)
@@ -352,8 +368,11 @@ export default function Checkout() {
                       className="w-full px-4 py-2.5 border border-night-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-1">Postal Code</label>
-                    <input type="text" required value={form.postalCode} onChange={update('postalCode')}
+                    <label className="block text-sm font-medium text-gray-300 mb-1">
+                      Postal Code <span className="text-gray-500 font-normal">(Optional)</span>
+                    </label>
+                    <input type="text" value={form.postalCode} onChange={update('postalCode')}
+                      placeholder="Optional"
                       className="w-full px-4 py-2.5 border border-night-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent" />
                   </div>
                 </div>
